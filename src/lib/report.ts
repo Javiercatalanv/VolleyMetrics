@@ -336,7 +336,7 @@ export const reportHtml = (match: Match, report: MatchReport, ctx: ReportContext
     report.rows.length > 0
       ? `<h2>${e(t('score.title'))}</h2>
   <table>
-    <thead><tr><th>#</th><th>${e(t('report.col.player'))}</th><th>#</th><th>+</th><th>−</th><th>${e(
+    <thead><tr><th>#</th><th>${e(t('report.col.player'))}</th><th>#</th><th>+</th><th>!</th><th>−</th><th>${e(
       t('score.col.attack'),
     )}</th><th>${e(t('score.col.aces'))}</th><th>${e(t('score.col.total'))}</th></tr></thead>
     <tbody>
@@ -346,7 +346,9 @@ export const reportHtml = (match: Match, report: MatchReport, ctx: ReportContext
           const total = performanceScore(r.stat);
           return `<tr><td>${r.player.number}</td><td>${e(r.player.name)}</td><td>${r.stat.receptionPerfect}</td><td>${
             r.stat.receptionPositive
-          }</td><td>${r.stat.receptionNegative + r.stat.receptionErrors}</td><td>${attackPoints(r.stat)}</td><td>${
+          }</td><td>${r.stat.receptionOk}</td><td>${
+            r.stat.receptionNegative + r.stat.receptionOver + r.stat.receptionErrors
+          }</td><td>${attackPoints(r.stat)}</td><td>${
             r.stat.aces
           }</td><td class="${total > 0 ? 'up' : total < 0 ? 'down' : ''}">${total > 0 ? `+${total}` : total}</td></tr>`;
         })

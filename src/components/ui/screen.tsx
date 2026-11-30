@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MaxContentWidth, WideContentWidth, useSidePadding } from '@/constants/layout';
+import {
+  DesktopContentWidth,
+  MaxContentWidth,
+  WideContentWidth,
+  useDesktop,
+  useSidePadding,
+} from '@/constants/layout';
 import { Spacing } from '@/constants/theme';
 import { useColors } from '@/hooks/use-theme';
 
@@ -30,11 +36,16 @@ export function Screen({
 }: ScreenProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const side = useSidePadding();
-  const measure: ViewStyle = { maxWidth: wide ? WideContentWidth : MaxContentWidth };
+  const phoneSide = useSidePadding();
+  // On a computer: room to breathe around the page, and the full desktop measure when wide.
+  const desktop = useDesktop();
+  const side = desktop ? Spacing.xxl : phoneSide;
+  const measure: ViewStyle = {
+    maxWidth: wide ? (desktop ? DesktopContentWidth : WideContentWidth) : MaxContentWidth,
+  };
 
   const padding: ViewStyle = {
-    paddingTop: edges.top ? insets.top + Spacing.sm : Spacing.sm,
+    paddingTop: (edges.top ? insets.top : 0) + (desktop ? Spacing.xl : Spacing.sm),
     // Safe-area bottom keeps CTAs clear of the gesture bar.
     paddingBottom: (edges.bottom ? insets.bottom : 0) + bottomInset + Spacing.xl,
     paddingHorizontal: side,
@@ -54,7 +65,8 @@ export function Screen({
       contentContainerStyle={padding}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      showsVerticalScrollIndicator={false}>
+      // A mouse user expects to see where they are in a long page.
+      showsVerticalScrollIndicator={desktop}>
       <View style={[styles.constrain, measure, contentStyle]}>{children}</View>
     </ScrollView>
   );

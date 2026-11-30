@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
-import { Alert } from 'react-native';
 
 import { useTranslation } from '@/i18n';
+import { Alert } from '@/lib/alert';
 import { useLiveStore } from '@/store/useLiveStore';
 import { useTeamStore } from '@/store/useTeamStore';
 

@@ -1,8 +1,29 @@
 import { assignToCategory, categoryNamed, type ClubData } from '@/lib/categories';
 import { withTrackedValues } from '@/lib/physical';
 import { withPositions } from '@/lib/positions';
+import { RECEPTION_CODES, SERVE_CODES } from '@/lib/reception';
+import { logPlayerIds, mapLogPlayers, upgradePoint } from '@/lib/rallies';
 import { withAllStats } from '@/lib/stats';
-import type { Assessment, Category, Match, Player, PlayerMatchStat, Sanction, SetScore, SetStats, Timeout, Video } from '@/types';
+import {
+  EVALUATIONS,
+  SKILLS,
+  type Assessment,
+  type Category,
+  type LivePoint,
+  type LiveSanction,
+  type LiveSubstitution,
+  type LiveTimeout,
+  type Match,
+  type Player,
+  type PlayerMatchStat,
+  type RallyLog,
+  type RotationBase,
+  type Sanction,
+  type SetScore,
+  type SetStats,
+  type Timeout,
+  type Video,
+} from '@/types';
 
 /**
  * The tag inside every exported file. It predates the name VolleyMetrics and
@@ -18,20 +39,28 @@ export const BACKUP_FORMAT = 'letuny.backup';
  * 6: adds receptions by grade (doble positiva, positiva, negativa) to every stat line.
  * 7: adds block-outs ("usas") to every stat line, and the rival's as a cause.
  * 8: adds the stats of each set to matches scored live.
+ * 9: adds the rally log of matches scored live (`rallyLogs`).
+ * 10: receptions on the six-code scale — regular (!) and over (/) join the stat
+ *     line, and logs grade receptions and our serves by code.
  */
-export const BACKUP_VERSION = 8;
+export const BACKUP_VERSION = 10;
+
+/** Club data as it travels in a file: with the rally logs of its matches, by match id. */
+export interface ClubFile extends ClubData {
+  rallyLogs?: Record<string, RallyLog>;
+}
 
 /**
  * The file a backup or a shared match is saved as. A shared match is the same
  * shape, holding only that match, its category and the players in it.
  */
-export interface Backup extends ClubData {
+export interface Backup extends ClubFile {
   format: typeof BACKUP_FORMAT;
   version: number;
   exportedAt: string;
 }
 
-export const toBackup = (data: ClubData): Backup => ({
+export const toBackup = (data: ClubFile): Backup => ({
   format: BACKUP_FORMAT,
   version: BACKUP_VERSION,
   exportedAt: new Date().toISOString(),
@@ -40,21 +69,24 @@ export const toBackup = (data: ClubData): Backup => ({
   matches: data.matches,
   videos: data.videos,
   assessments: data.assessments,
+  ...(data.rallyLogs && Object.keys(data.rallyLogs).length > 0 ? { rallyLogs: data.rallyLogs } : {}),
 });
 
 /**
  * One match, with what it needs to make sense on someone else's phone: its
- * category, and the players who have a stat line in it — listed only on that
- * category's roster. Physical tests and videos stay behind.
+ * category, its rally log when it has one, and the players who have a stat
+ * line in it or appear in the log — listed only on that category's roster.
+ * Physical tests and videos stay behind.
  */
-export const matchBundle = (data: ClubData, matchId: string): ClubData | null => {
+export const matchBundle = (data: ClubData, matchId: string, log?: RallyLog | null): ClubFile | null => {
   const match = data.matches.find((m) => m.id === matchId);
   const category = data.categories.find((c) => c.id === match?.categoryId);
   if (!match || !category) return null;
-  // Who played, and who was shown a card (even from the bench).
+  // Who played, who was shown a card (even from the bench), and who stood on court.
   const inMatch = new Set([
     ...match.stats.map((s) => s.playerId),
     ...(match.sanctions ?? []).flatMap((s) => s.playerId ?? []),
+    ...(log ? logPlayerIds(log) : []),
   ]);
   return {
     categories: [category],
@@ -64,6 +96,7 @@ export const matchBundle = (data: ClubData, matchId: string): ClubData | null =>
     matches: [match],
     videos: [],
     assessments: [],
+    ...(log ? { rallyLogs: { [match.id]: log } } : {}),
   };
 };
 
@@ -169,6 +202,104 @@ const validAssessment = (raw: unknown): Assessment | null =>
     ? { ...(raw as unknown as Assessment), date: str(raw.date), createdAt: str(raw.createdAt) }
     : null;
 
+// A rally log is replayed as a whole — score, server, rotation — so it's kept
+// only if every record in it checks out. A match whose log doesn't still
+// imports, with its totals.
+
+const isSide = (value: unknown) => value === 'us' || value === 'them';
+const isIndex = (value: unknown): value is number =>
+  isCount(value) && Number.isInteger(value) && value >= 0;
+const isOptText = (value: unknown) => value === undefined || isText(value);
+const isAnchor = (raw: Loose) =>
+  isIndex(raw.setIndex) && isIndex(raw.afterCount) && (raw.afterPointId === null || isText(raw.afterPointId));
+const isLineup = (value: unknown) =>
+  Array.isArray(value) && value.length === 6 && value.every((slot) => slot === null || isText(slot));
+const allValid = (value: unknown, valid: (raw: Loose) => boolean) =>
+  value === undefined || (Array.isArray(value) && value.every((v) => isRecord(v) && valid(v)));
+
+const validAction = (raw: Loose) =>
+  isText(raw.id) &&
+  isSide(raw.team) &&
+  (SKILLS as readonly unknown[]).includes(raw.skill) &&
+  (EVALUATIONS as readonly unknown[]).includes(raw.evaluation) &&
+  isOptText(raw.playerId) &&
+  isOptText(raw.number);
+
+const validPoint = (raw: Loose) =>
+  isText(raw.id) &&
+  isSide(raw.team) &&
+  isIndex(raw.setIndex) &&
+  isOptText(raw.playerId) &&
+  (raw.reception === undefined ||
+    (isRecord(raw.reception) &&
+      isOptText(raw.reception.playerId) &&
+      (raw.reception.evaluation === undefined ||
+        (RECEPTION_CODES as readonly unknown[]).includes(raw.reception.evaluation)))) &&
+  (raw.serve === undefined || (SERVE_CODES as readonly unknown[]).includes(raw.serve)) &&
+  allValid(raw.actions, validAction);
+
+const validBase = (raw: Loose) =>
+  isAnchor(raw) && isSide(raw.serving) && isLineup(raw.us) && isLineup(raw.them) && isOptText(raw.libero);
+
+const validSubstitution = (raw: Loose) => isText(raw.id) && isAnchor(raw) && isText(raw.out) && isText(raw.in);
+
+const validCard = (raw: Loose) =>
+  isText(raw.id) && isAnchor(raw) && isSide(raw.team) && isText(raw.kind) && isText(raw.member) && isOptText(raw.playerId);
+
+const validLiveTimeout = (raw: Loose) =>
+  isText(raw.id) && isSide(raw.team) && isIndex(raw.setIndex) && !!validSet(raw.score);
+
+export const validRallyLog = (raw: unknown): RallyLog | null => {
+  // Logs from before the six-code scale are read on it.
+  const points =
+    isRecord(raw) && Array.isArray(raw.points) && raw.points.every(isRecord)
+      ? raw.points.map((p) => upgradePoint(p as unknown as LivePoint))
+      : null;
+  if (
+    !isRecord(raw) ||
+    (raw.bestOf !== 3 && raw.bestOf !== 5) ||
+    !isIndex(raw.closedSets) ||
+    !points ||
+    !allValid(points, validPoint) ||
+    !allValid(raw.rotations, validBase) ||
+    !allValid(raw.substitutions, validSubstitution) ||
+    !allValid(raw.sanctions, validCard) ||
+    !allValid(raw.timeouts, validLiveTimeout)
+  ) {
+    return null;
+  }
+  return {
+    bestOf: raw.bestOf,
+    closedSets: raw.closedSets,
+    points,
+    ...(raw.rotations ? { rotations: raw.rotations as RotationBase[] } : {}),
+    ...(raw.substitutions ? { substitutions: raw.substitutions as LiveSubstitution[] } : {}),
+    ...(raw.sanctions ? { sanctions: raw.sanctions as LiveSanction[] } : {}),
+    ...(raw.timeouts ? { timeouts: raw.timeouts as LiveTimeout[] } : {}),
+  };
+};
+
+/**
+ * How a finished match's rally log is saved on the device. Bump with a step in
+ * `validRallyLog` whenever the shape changes, as the stores do.
+ * 2: receptions graded by code (# + ! − /) instead of by name.
+ */
+export const RALLY_LOG_VERSION = 2;
+
+export const encodeRallyLog = (log: RallyLog) => JSON.stringify({ version: RALLY_LOG_VERSION, log });
+
+/** The saved log, checked; null if it's unreadable or from a newer app. */
+export const decodeRallyLog = (text: string | null): RallyLog | null => {
+  if (!text) return null;
+  try {
+    const saved = JSON.parse(text);
+    if (!isRecord(saved) || !isCount(saved.version) || saved.version > RALLY_LOG_VERSION) return null;
+    return validRallyLog(saved.log);
+  } catch {
+    return null;
+  }
+};
+
 /** Keeps the first of any records sharing an id: two of them would collide in the store. */
 const unique = <T extends { id: string }>(records: T[]) => {
   const seen = new Set<string>();
@@ -180,7 +311,7 @@ const unique = <T extends { id: string }>(records: T[]) => {
  * way the store upgrades older saves. `starter` names the category that files
  * from before categories are put in. Throws `BackupError` if it can't be read.
  */
-export const parseBackup = (text: string, starter: () => Category): ClubData => {
+export const parseBackup = (text: string, starter: () => Category): ClubFile => {
   let raw: Partial<Backup>;
   try {
     raw = JSON.parse(text);
@@ -217,10 +348,20 @@ export const parseBackup = (text: string, starter: () => Category): ClubData => 
       return categoryIds.length > 0 ? [withPositions({ ...player, categoryIds })] : [];
     }),
   );
+  const matches = unique(data.matches.flatMap((m) => validMatch(m) ?? [])).filter((m) => known.has(m.categoryId));
+  // Logs only of matches the file holds, and only those that check out.
+  const rallyLogs: Record<string, RallyLog> = {};
+  if (isRecord(raw.rallyLogs)) {
+    for (const match of matches) {
+      const log = validRallyLog(raw.rallyLogs[match.id]);
+      if (log) rallyLogs[match.id] = log;
+    }
+  }
   return {
     categories,
     players,
-    matches: unique(data.matches.flatMap((m) => validMatch(m) ?? [])).filter((m) => known.has(m.categoryId)),
+    matches,
+    ...(Object.keys(rallyLogs).length > 0 ? { rallyLogs } : {}),
     videos: unique(data.videos.flatMap((v) => validVideo(v) ?? [])).filter((v) => known.has(v.categoryId)),
     assessments: unique(data.assessments.flatMap((a) => validAssessment(a) ?? [])).flatMap(
       (a) => withTrackedValues(a) ?? [],
@@ -249,8 +390,13 @@ const playerKey = (p: Player) => `${p.number}|${p.name.trim().toLocaleLowerCase(
  */
 export const mergeClub = (
   current: ClubData,
-  incoming: ClubData,
-): { data: ClubData; added: ImportCounts } => {
+  incoming: ClubFile,
+): {
+  data: ClubData;
+  added: ImportCounts;
+  /** The logs of the matches added, with their players' ids as this phone knows them. */
+  rallyLogs: Record<string, RallyLog>;
+} => {
   // --- categories: same id, or same name, is the same category
   const categoryId = new Map<string, string>();
   const categories = [...current.categories];
@@ -320,6 +466,12 @@ export const mergeClub = (
     ];
   });
 
+  const rallyLogs: Record<string, RallyLog> = {};
+  for (const m of newMatches) {
+    const log = incoming.rallyLogs?.[m.id];
+    if (log) rallyLogs[m.id] = mapLogPlayers(log, mapPlayer);
+  }
+
   const videoIds = new Set(current.videos.map((v) => v.id));
   const newVideos = incoming.videos.flatMap((v) => {
     const category = mapCategory(v.categoryId);
@@ -356,6 +508,7 @@ export const mergeClub = (
       videos: newVideos.length,
       assessments: newAssessments.length,
     },
+    rallyLogs,
   };
 };
 

@@ -50,10 +50,10 @@ const grade = (l: LiveMatch, reception: Reception): LiveMatch => ({
 // --- grades go into the receiver's stat line, whoever won the rally
 {
   let l = start('them');
-  l = grade(point(l, 'us'), { grade: 'perfect', playerId: 'libero' });
-  l = grade(point(l, 'them'), { grade: 'positive', playerId: 'libero' }); // we served: skipped by the UI, but counted if graded
-  l = grade(point(l, 'them'), { grade: 'negative', playerId: 'oh1' });
-  l = grade(point(l, 'us'), { grade: 'perfect' }); // nobody named: counts for nobody
+  l = grade(point(l, 'us'), { evaluation: '#', playerId: 'libero' });
+  l = grade(point(l, 'them'), { evaluation: '+', playerId: 'libero' }); // we served: skipped by the UI, but counted if graded
+  l = grade(point(l, 'them'), { evaluation: '-', playerId: 'oh1' });
+  l = grade(point(l, 'us'), { evaluation: '#' }); // nobody named: counts for nobody
   const stats = toMatch(l).stats;
   const libero = stats.find((s) => s.playerId === 'libero')!;
   assert.deepEqual([libero.receptionPerfect, libero.receptionPositive, libero.receptions], [1, 1, 2]);
@@ -63,7 +63,7 @@ const grade = (l: LiveMatch, reception: Reception): LiveMatch => ({
 // --- an ace against us is the reception's error: never counted twice
 {
   let l = point(start('them'), 'them', { cause: 'theirAce', playerId: 'oh1' });
-  l = grade(l, { grade: 'negative', playerId: 'oh1' });
+  l = grade(l, { evaluation: '-', playerId: 'oh1' });
   const oh1 = toMatch(l).stats.find((s) => s.playerId === 'oh1')!;
   assert.deepEqual(
     [oh1.receptionErrors, oh1.receptionNegative, oh1.receptions],

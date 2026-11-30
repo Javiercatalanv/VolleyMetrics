@@ -15,7 +15,7 @@ import { ChoiceChips } from '@/components/ui/fields';
 import { EmptyState } from '@/components/ui/feedback';
 import { Screen } from '@/components/ui/screen';
 import { Card, SectionHeader } from '@/components/ui/surfaces';
-import { useDockInset } from '@/constants/layout';
+import { useDesktop, useDockInset } from '@/constants/layout';
 import { Spacing } from '@/constants/theme';
 import { useTranslation } from '@/i18n';
 import type { TranslationKey } from '@/i18n/translations';
@@ -60,6 +60,7 @@ const METRIC_LABEL: Record<Metric, TranslationKey> = {
 export default function StatsScreen() {
   const { t, locale } = useTranslation();
   const dockInset = useDockInset();
+  const desktop = useDesktop();
 
   const category = useActiveCategory();
   const matches = useCategoryMatches();
@@ -137,22 +138,24 @@ export default function StatsScreen() {
 
   if (!hasData) {
     return (
-      <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset}>
+      <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset} wide={desktop}>
         <ScreenHeader title={t('stats.title')} subtitle={category?.name} />
         <EmptyState icon={BarChart3} title={t('stats.empty')} body={t('stats.emptyBody')} />
       </Screen>
     );
   }
 
-  return (
-    <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset}>
-      <ScreenHeader
-        title={t('stats.title')}
-        subtitle={[category?.name, t('stats.matchesCounted', { count: countedMatches })]
-          .filter(Boolean)
-          .join(' · ')}
-      />
+  const header = (
+    <ScreenHeader
+      title={t('stats.title')}
+      subtitle={[category?.name, t('stats.matchesCounted', { count: countedMatches })]
+        .filter(Boolean)
+        .join(' · ')}
+    />
+  );
 
+  const playerFilter = (
+    <>
       <SectionHeader title={t('stats.filterPlayer')} />
       {/* Chips wrap onto new lines rather than scrolling sideways. */}
       <ChoiceChips
@@ -166,75 +169,113 @@ export default function StatsScreen() {
             .map((a) => ({ value: a.player.id, label: `#${a.player.number} ${a.player.name}` })),
         ]}
       />
+    </>
+  );
 
-      <View style={styles.section}>
-        <SectionHeader title={t('stats.teamTotals')} />
-        <View style={styles.tiles}>
-          <StatTile label={t('stat.points')} value={String(points(totals))} />
-          <StatTile label={t('stat.kills')} value={String(totals.kills)} />
-          <StatTile label={t('stat.tips')} value={String(totals.tips)} />
-          <StatTile label={t('stat.blockOuts')} value={String(totals.blockOuts)} />
-          <StatTile label={t('stat.aces')} value={String(totals.aces)} />
-          <StatTile label={t('stat.blocks')} value={String(totals.blocks)} />
-          <StatTile label={t('stat.digs')} value={String(totals.digs)} />
-          <StatTile label={t('stat.assists')} value={String(totals.assists)} />
-          <StatTile
-            label={t('stat.hittingPct')}
-            value={formatEfficiency(hittingPct(totals))}
-          />
-          <StatTile
-            label={t('stat.receptionPct')}
-            value={formatEfficiency(receptionPct(totals))}
-          />
-          <StatTile label={t('stat.errors')} value={String(totalErrors(totals))} valueColor="loss" />
+  // Six to a row on a computer; on a phone, as many as fit.
+  const tile = desktop ? styles.desktopTile : undefined;
+  const totalsSection = (
+    <View style={styles.section}>
+      <SectionHeader title={t('stats.teamTotals')} />
+      <View style={styles.tiles}>
+        <StatTile style={tile} label={t('stat.points')} value={String(points(totals))} />
+        <StatTile style={tile} label={t('stat.kills')} value={String(totals.kills)} />
+        <StatTile style={tile} label={t('stat.tips')} value={String(totals.tips)} />
+        <StatTile style={tile} label={t('stat.blockOuts')} value={String(totals.blockOuts)} />
+        <StatTile style={tile} label={t('stat.aces')} value={String(totals.aces)} />
+        <StatTile style={tile} label={t('stat.blocks')} value={String(totals.blocks)} />
+        <StatTile style={tile} label={t('stat.digs')} value={String(totals.digs)} />
+        <StatTile style={tile} label={t('stat.assists')} value={String(totals.assists)} />
+        <StatTile style={tile} label={t('stat.hittingPct')} value={formatEfficiency(hittingPct(totals))} />
+        <StatTile style={tile} label={t('stat.receptionPct')} value={formatEfficiency(receptionPct(totals))} />
+        <StatTile
+          style={tile}
+          label={t('stat.errors')}
+          value={String(totalErrors(totals))}
+          valueColor="loss"
+        />
+      </View>
+    </View>
+  );
+
+  // Opponent errors belong to the team, so the breakdown is the team's only.
+  const teamSections =
+    playerId === 'all' ? (
+      <>
+        <PointSources sources={sources} style={styles.section} />
+        <LostPointSources lost={lost} style={styles.section} />
+
+        <View style={styles.section}>
+          <SectionHeader title={t('form.title')} />
+          <FormStrip matches={matches} />
         </View>
-      </View>
+        <HeadToHead matches={matches} style={styles.section} />
+      </>
+    ) : null;
 
-      {/* Opponent errors belong to the team, so the breakdown is the team's only. */}
-      {playerId === 'all' ? (
-        <>
-          <PointSources sources={sources} style={styles.section} />
-          <LostPointSources lost={lost} style={styles.section} />
+  const trendSection = (
+    <View style={styles.section}>
+      <SectionHeader title={t('stats.trend')} hint={t('stats.trendHint')} />
+      <ChoiceChips<TrendMetric>
+        accessibilityLabel={t('stats.trend')}
+        value={trendMetric}
+        onChange={setTrendMetric}
+        options={TREND_METRICS.map((m) => ({ value: m, label: t(`stat.${m}`) }))}
+      />
+      <Card tone="flat" style={styles.leaderboard}>
+        <TrendLine
+          data={trend}
+          emptyLabel={t('stats.noChartData')}
+          summaryLabel={`${t(`stat.${trendMetric}`)}. ${trend
+            .map((p) => `${p.label} ${p.description ?? ''}: ${p.value}`)
+            .join(', ')}`}
+        />
+      </Card>
+    </View>
+  );
 
-          <View style={styles.section}>
-            <SectionHeader title={t('form.title')} />
-            <FormStrip matches={matches} />
+  const leaderboardSection = (
+    <View style={styles.section}>
+      <SectionHeader title={t('stats.leaderboard')} hint={t('stats.sortBy')} />
+      <ChoiceChips
+        accessibilityLabel={t('stats.sortBy')}
+        value={metric}
+        onChange={setMetric}
+        options={METRICS.map((m) => ({ value: m, label: t(METRIC_LABEL[m]) }))}
+      />
+      <Card tone="flat" style={styles.leaderboard}>
+        <BarList data={leaderboard} emptyLabel={t('stats.emptyBody')} />
+      </Card>
+    </View>
+  );
+
+  if (desktop) {
+    // The numbers across the top, then the season's shape on the left and where
+    // the points came from on the right.
+    return (
+      <Screen edges={{ top: true, bottom: false }} wide>
+        {header}
+        {playerFilter}
+        {totalsSection}
+        <View style={styles.dashboard}>
+          <View style={styles.main}>
+            {trendSection}
+            {leaderboardSection}
           </View>
-          <HeadToHead matches={matches} style={styles.section} />
-        </>
-      ) : null}
+          {teamSections ? <View style={styles.side}>{teamSections}</View> : null}
+        </View>
+      </Screen>
+    );
+  }
 
-      <View style={styles.section}>
-        <SectionHeader title={t('stats.trend')} hint={t('stats.trendHint')} />
-        <ChoiceChips<TrendMetric>
-          accessibilityLabel={t('stats.trend')}
-          value={trendMetric}
-          onChange={setTrendMetric}
-          options={TREND_METRICS.map((m) => ({ value: m, label: t(`stat.${m}`) }))}
-        />
-        <Card tone="flat" style={styles.leaderboard}>
-          <TrendLine
-            data={trend}
-            emptyLabel={t('stats.noChartData')}
-            summaryLabel={`${t(`stat.${trendMetric}`)}. ${trend
-              .map((p) => `${p.label} ${p.description ?? ''}: ${p.value}`)
-              .join(', ')}`}
-          />
-        </Card>
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader title={t('stats.leaderboard')} hint={t('stats.sortBy')} />
-        <ChoiceChips
-          accessibilityLabel={t('stats.sortBy')}
-          value={metric}
-          onChange={setMetric}
-          options={METRICS.map((m) => ({ value: m, label: t(METRIC_LABEL[m]) }))}
-        />
-        <Card tone="flat" style={styles.leaderboard}>
-          <BarList data={leaderboard} emptyLabel={t('stats.emptyBody')} />
-        </Card>
-      </View>
+  return (
+    <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset}>
+      {header}
+      {playerFilter}
+      {totalsSection}
+      {teamSections}
+      {trendSection}
+      {leaderboardSection}
     </Screen>
   );
 }
@@ -243,4 +284,8 @@ const styles = StyleSheet.create({
   section: { marginTop: Spacing.xl },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   leaderboard: { marginTop: Spacing.sm },
+  desktopTile: { flexGrow: 0, flexBasis: '15.8%' },
+  dashboard: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xl },
+  main: { flex: 3, minWidth: 0 },
+  side: { flex: 2, minWidth: 0 },
 });

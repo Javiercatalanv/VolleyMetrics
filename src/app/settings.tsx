@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { Download, Upload } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { Field, SegmentedControl } from '@/components/ui/fields';
@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/toast';
 import { Spacing } from '@/constants/theme';
 import { useTranslation } from '@/i18n';
 import type { TranslationKey } from '@/i18n/translations';
+import { Alert } from '@/lib/alert';
 import { exportBackup, pickClubFile } from '@/lib/backup';
 import { BackupError, addedNothing, mergeClub, parseBackup } from '@/lib/transfer';
 import {
@@ -19,6 +20,7 @@ import {
   type LanguagePreference,
   type ThemePreference,
 } from '@/store/useSettingsStore';
+import { loadRallyLogs } from '@/store/rally-logs';
 import { useTeamStore } from '@/store/useTeamStore';
 
 export default function SettingsScreen() {
@@ -48,7 +50,8 @@ export default function SettingsScreen() {
     }
     setExporting(true);
     try {
-      const shared = await exportBackup({ categories, players, matches, videos, assessments });
+      const rallyLogs = await loadRallyLogs(matches.map((m) => m.id));
+      const shared = await exportBackup({ categories, players, matches, videos, assessments, rallyLogs });
       if (!shared) toast({ message: t('settings.exportError') });
     } catch {
       toast({ message: t('settings.exportError') });

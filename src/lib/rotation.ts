@@ -1,5 +1,5 @@
 import { sanctionedOff } from '@/lib/sanctions';
-import type { LiveMatch, LivePoint, Lineup, RotationBase } from '@/types';
+import type { LiveMatch, LivePoint, Lineup, RallyLog, RotationBase } from '@/types';
 
 export type Side = 'us' | 'them';
 
@@ -16,10 +16,10 @@ export const emptyLineup = <T,>(): Lineup<T> => [null, null, null, null, null, n
 export const rotateOnce = <T,>(lineup: Lineup<T>): Lineup<T> =>
   lineup.map((_, i) => lineup[(i + 1) % 6]);
 
-export const setPoints = (live: LiveMatch, setIndex: number): LivePoint[] =>
+export const setPoints = (live: RallyLog, setIndex: number): LivePoint[] =>
   live.points.filter((p) => p.setIndex === setIndex);
 
-export const rotationBaseFor = (live: LiveMatch, setIndex: number) =>
+export const rotationBaseFor = (live: RallyLog, setIndex: number) =>
   live.rotations?.find((r) => r.setIndex === setIndex);
 
 export interface RotationState {
@@ -85,7 +85,7 @@ export const anchorIndex = (points: LivePoint[], afterPointId: string | null, af
  * exact spot of the one going off.
  */
 export const rotationState = (
-  live: LiveMatch,
+  live: RallyLog,
   base: RotationBase,
   /** Called before each rally is applied, with who serves it and where we stand. */
   onRally?: (point: LivePoint, serving: Side, state: RotationState) => void,
@@ -133,10 +133,18 @@ export const rotationState = (
       state.us = state.us.map((id) => (id === out ? into : id));
     }
   };
+  // Where the Libero stands right now, read by `onRally` and kept at the end.
+  const placeLibero = () => {
+    if (libero && onFor !== null) {
+      const index = slots.indexOf(onFor);
+      state.libero = { playerId: libero, index, replacing: state.us[index]! };
+    } else delete state.libero;
+  };
   for (let i = start; i < points.length; i += 1) {
     substituteUpTo(i);
     // Where everyone stands for this rally, the Libero included.
     checkLibero();
+    placeLibero();
     const point = points[i];
     onRally?.(point, state.serving, state);
     if (point.team === state.serving) continue;
@@ -148,12 +156,9 @@ export const rotationState = (
   substituteUpTo(points.length);
   checkLibero();
 
+  placeLibero();
   if (libero && forSlots.length > 0) {
     state.liberoFor = forSlots.flatMap((slot) => state.us[slots.indexOf(slot)] ?? []);
-    if (onFor !== null) {
-      const index = slots.indexOf(onFor);
-      state.libero = { playerId: libero, index, replacing: state.us[index]! };
-    }
   }
   return state;
 };
@@ -195,7 +200,7 @@ export const lastServer = (live: LiveMatch): string | undefined => {
  * rotates the team that served it, so the server is whoever stands in position 1
  * as it begins. Only rallies after a set's positions were entered are known.
  */
-export const serveCredits = (live: LiveMatch): Map<string, string> => {
+export const serveCredits = (live: RallyLog): Map<string, string> => {
   const credits = new Map<string, string>();
   for (const base of live.rotations ?? []) {
     rotationState(live, base, (point, serving, state) => {

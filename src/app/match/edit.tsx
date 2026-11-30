@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Plus, Trash2, Users, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
 import { StatEntry } from '@/components/stat-entry';
 import { Button, IconButton } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { IconSize, Spacing } from '@/constants/theme';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
 import type { TranslationKey } from '@/i18n/translations';
+import { Alert } from '@/lib/alert';
 import { todayISO } from '@/lib/format';
 import { OUR_ERRORS, THEIR_PLAY } from '@/lib/stats';
 import { useTeamStore } from '@/store/useTeamStore';

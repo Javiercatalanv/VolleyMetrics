@@ -8,7 +8,7 @@ import { translations } from '@/i18n/translations';
 import { withTrackedValues } from '@/lib/physical';
 import { withPositions } from '@/lib/positions';
 import { withAllStats } from '@/lib/stats';
-import { mergeClub, type ImportCounts } from '@/lib/transfer';
+import { mergeClub, type ClubFile, type ImportCounts } from '@/lib/transfer';
 import {
   assignToCategory,
   matchesIn,
@@ -27,6 +27,7 @@ import {
   type Video,
 } from '@/types';
 
+import { pruneRallyLogs, saveRallyLogs } from './rally-logs';
 import { useSettingsStore } from './useSettingsStore';
 
 /** Everything deleting a player removes besides the player: for Undo. */
@@ -49,8 +50,11 @@ interface TeamState extends ClubData {
   removeCategory: (id: string) => void;
   /** Puts back a snapshot taken before `removeCategory`, for Undo. */
   restoreClub: (snapshot: ClubData, activeCategoryId: string) => void;
-  /** Adds what's new in an imported file (see `mergeClub`); returns what was added. */
-  importClub: (incoming: ClubData) => ImportCounts;
+  /**
+   * Adds what's new in an imported file (see `mergeClub`), the rally logs of
+   * its new matches included; returns what was added.
+   */
+  importClub: (incoming: ClubFile) => ImportCounts;
 
   addPlayer: (input: Omit<Player, 'id' | 'createdAt'>) => Player;
   updatePlayer: (id: string, patch: Partial<Omit<Player, 'id' | 'createdAt'>>) => void;
@@ -151,8 +155,10 @@ export const useTeamStore = create<TeamState>()(
         }),
 
       importClub: (incoming) => {
-        const { data, added } = mergeClub(get(), incoming);
+        const { data, added, rallyLogs } = mergeClub(get(), incoming);
         get().restoreClub(data, get().activeCategoryId);
+        // Their totals are already in; a log that fails to save leaves the matches whole.
+        saveRallyLogs(rallyLogs).catch(() => {});
         return added;
       },
 
@@ -258,7 +264,7 @@ export const useTeamStore = create<TeamState>()(
       name: 'letuny.team.v1',
       storage: createJSONStorage(() => AsyncStorage),
       // Bump with a matching `migrate` step whenever the saved shape changes.
-      version: 7,
+      version: 8,
       // Steps run in order, so a save from any older version walks up to today's.
       migrate: (persisted, version) => {
         let saved = (persisted ?? {}) as Partial<TeamState>;
@@ -291,13 +297,20 @@ export const useTeamStore = create<TeamState>()(
             assessments: (saved.assessments ?? []).flatMap((a) => withTrackedValues(a) ?? []),
           };
         }
-        if (version < 7) {
+        if (version < 8) {
           // v3 → v4: tips join the stat line; v4 → v5: set errors and faults do;
-          // v5 → v6: receptions by grade (#, +, −); v6 → v7: block-outs ("usas").
+          // v5 → v6: receptions by grade (#, +, −); v6 → v7: block-outs ("usas");
+          // v7 → v8: receptions regular (!) and over (/).
           // Lines saved before start at zero for whatever they lack.
           saved = {
             ...saved,
-            matches: (saved.matches ?? []).map((m) => ({ ...m, stats: m.stats.map(withAllStats) })),
+            matches: (saved.matches ?? []).map((m) => ({
+              ...m,
+              stats: m.stats.map(withAllStats),
+              ...(m.setStats
+                ? { setStats: m.setStats.map((set) => ({ ...set, stats: set.stats.map(withAllStats) })) }
+                : {}),
+            })),
           };
         }
         return saved;
@@ -310,8 +323,10 @@ export const useTeamStore = create<TeamState>()(
         videos,
         assessments,
       }),
-      onRehydrateStorage: () => () => {
-        const { categories, activeCategoryId } = useTeamStore.getState();
+      onRehydrateStorage: () => (_state, error) => {
+        const { categories, activeCategoryId, matches } = useTeamStore.getState();
+        // Only once the club was really read: an unreadable save must not cost the logs.
+        if (!error) pruneRallyLogs(new Set(matches.map((m) => m.id))).catch(() => {});
         // A fresh install starts with one category, so nothing ever lacks a home;
         // and the selection always points at a category that still exists.
         if (categories.length === 0) {

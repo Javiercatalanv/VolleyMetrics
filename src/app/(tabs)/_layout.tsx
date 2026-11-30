@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 
 import { Dock } from '@/components/dock';
+import { useDesktop } from '@/constants/layout';
 import { useTranslation } from '@/i18n';
 
 /**
@@ -10,9 +11,11 @@ import { useTranslation } from '@/i18n';
  */
 export default function TabsLayout() {
   const { t } = useTranslation();
+  // On a computer the sidebar does the dock's job.
+  const desktop = useDesktop();
 
   return (
-    <Tabs tabBar={(props) => <Dock {...props} />} screenOptions={{ headerShown: false }}>
+    <Tabs tabBar={(props) => (desktop ? null : <Dock {...props} />)} screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="index" options={{ title: t('tab.home') }} />
       <Tabs.Screen name="matches" options={{ title: t('tab.matches') }} />
       <Tabs.Screen name="team" options={{ title: t('tab.team') }} />

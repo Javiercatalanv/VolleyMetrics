@@ -66,8 +66,12 @@ export interface PlayerMatchStat {
   receptionPerfect: number;
   /** Graded positiva (+): every attack still possible, but off the net or toward the antennae. */
   receptionPositive: number;
-  /** Graded negativa (−): no quick attack possible off it. */
+  /** Graded regular (!): around the 3 m line, only a high ball for the attackers. */
+  receptionOk: number;
+  /** Graded negativa (−): far from the net, very low or by the antenna. */
   receptionNegative: number;
+  /** Graded (/): the ball goes straight back over, or can't be attacked at all. */
+  receptionOver: number;
   /** Net touches, invasions and other errors of this player that gave the opponent a point. */
   faults: number;
 }
@@ -91,6 +95,8 @@ export const STAT_KEYS = [
   'receptionPerfect',
   'receptionPositive',
   'receptionNegative',
+  'receptionOk',
+  'receptionOver',
 ] as const;
 
 export type StatKey = (typeof STAT_KEYS)[number];
@@ -163,6 +169,8 @@ export const emptyStat = (playerId: string): PlayerMatchStat => ({
   receptionPerfect: 0,
   receptionPositive: 0,
   receptionNegative: 0,
+  receptionOk: 0,
+  receptionOver: 0,
 });
 
 // --- Timeouts -------------------------------------------------------------
@@ -248,11 +256,19 @@ export const LOSS_CAUSES = [
 
 export type LossCause = (typeof LOSS_CAUSES)[number];
 
+/**
+ * One rally, recorded the way the scorer lives it: who won the point and, as
+ * far as noted, how. Its number, server, score and rotation are never stored —
+ * `ralliesOf` replays them, so a corrected point corrects everything after it.
+ */
 export interface LivePoint {
   id: string;
+  /** Who won the rally. */
   team: 'us' | 'them';
   /** Which set the point belongs to; sets are never renumbered. */
   setIndex: number;
+  /** When the point was recorded (ISO). Absent on points recorded before it was kept. */
+  at?: string;
   /** On our point, who scored it; on theirs, which of our players made the error. */
   playerId?: string;
   /** How we won it. Only on our points. */
@@ -261,28 +277,131 @@ export interface LivePoint {
   cause?: LossCause;
   /** How we received their serve in this rally, when they served it. */
   reception?: Reception;
+  /** How our serve went in this rally, when we served it. */
+  serve?: ServeEvaluation;
+  /**
+   * The rally touch by touch, in order, when it was recorded that way. When
+   * present it is the whole record of the rally's touches; when absent they are
+   * read from `kind`, `cause` and `reception` (see `rallyActions`).
+   */
+  actions?: Action[];
+}
+
+// --- Actions (touches) ----------------------------------------------------
+
+/**
+ * How a touch is graded: one scale for every skill, as Data Volley codes it.
+ * What each code means depends on the skill — see `EVALUATION_MEANING`.
+ */
+export const EVALUATIONS = ['#', '+', '!', '-', '/', '='] as const;
+export type Evaluation = (typeof EVALUATIONS)[number];
+
+/** Serve, reception, set (E), attack, block, dig (D), freeball. */
+export const SKILLS = ['S', 'R', 'E', 'A', 'B', 'D', 'F'] as const;
+export type Skill = (typeof SKILLS)[number];
+
+/**
+ * How a skill was executed. Serves: Q jump spin, M jump float, H standing
+ * float, T jump with a float toss. Sets and attacks (tempo): Q quick, H high,
+ * M medium, T tense, U super, N slow, O other.
+ */
+export type SkillType = 'Q' | 'M' | 'H' | 'T' | 'U' | 'N' | 'O';
+
+/** How an attack was hit: H hard, P soft (placed), T tip. */
+export type HitType = 'H' | 'P' | 'T';
+
+/** Court zones 1–9 (1–6 the standard positions; 7, 8, 9 the seams between them). */
+export type Zone = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+/** Each zone split in four. */
+export type Subzone = 'A' | 'B' | 'C' | 'D';
+
+/**
+ * One touch of the ball. Basic fills who, what and how good; Pro adds where
+ * and how. A Basic action is a Pro action with fewer fields: the same match
+ * reads the same in either.
+ */
+export interface Action {
+  id: string;
+  team: 'us' | 'them';
+  /** Our player who touched it. */
+  playerId?: string;
+  /** Their player's jersey number, when known. */
+  number?: string;
+  skill: Skill;
+  evaluation: Evaluation;
+  /** When it was recorded (ISO). */
+  at?: string;
+  skillType?: SkillType;
+  /** Attack combination code, e.g. `X5`, `V5`, `XP`. */
+  attackCombo?: string;
+  /** The setter's call, e.g. `K1`, `K7`, `KE`. */
+  setterCall?: string;
+  /** On a set: who it went to — our player's id, or their jersey number. */
+  target?: string;
+  startZone?: Zone;
+  endZone?: Zone;
+  startSubzone?: Subzone;
+  endSubzone?: Subzone;
+  /** Exact spots clicked on the court, 0–1 across and along it. */
+  start?: { x: number; y: number };
+  end?: { x: number; y: number };
+  /** 0 no block, 1–3 single to triple, 4 a block with a hole in it. */
+  blockers?: 0 | 1 | 2 | 3 | 4;
+  hitType?: HitType;
+  /** Free field, up to five characters. */
+  custom?: string;
+  /** Filled in by the app from another action, not entered by the scorer. */
+  inferred?: boolean;
 }
 
 /**
- * How a reception is graded, on the scale coaches use (DataVolley's # + −):
- * doble positiva, positiva, negativa. A reception error is their ace, noted
- * as the cause of their point.
+ * How a reception is graded, on Data Volley's scale: # perfect, + positive,
+ * ! regular, − negative, / over or unattackable. The sixth code, = (error),
+ * is their ace, noted as the cause of their point.
  */
-export type ReceptionGrade = 'perfect' | 'positive' | 'negative';
+export type ReceptionEvaluation = Exclude<Evaluation, '='>;
 
 export interface Reception {
-  grade?: ReceptionGrade;
+  evaluation?: ReceptionEvaluation;
   /** Who received it. */
   playerId?: string;
 }
 
+/**
+ * How our serve went, short of an ace (#) or an error (=), which the point
+ * already says: + they received badly, ! regular, − they received well,
+ * / they could only send it back.
+ */
+export type ServeEvaluation = '+' | '!' | '-' | '/';
+
 export type BestOf = 3 | 5;
+
+/**
+ * Everything that happened in a match, rally by rally: what a live match is
+ * built from, and what a finished one keeps of it (in its own storage key, see
+ * `src/store/rally-logs.ts`). Event-sourced: score, server and rotation are
+ * replayed from it, never stored.
+ */
+export interface RallyLog {
+  bestOf: BestOf;
+  points: LivePoint[];
+  /** How many sets have been closed. The current set index equals this. */
+  closedSets: number;
+  /** Starting positions per set, when the scorer entered them. Optional. */
+  rotations?: RotationBase[];
+  /** Our substitutions, oldest first. They need the set's positions to be entered. */
+  substitutions?: LiveSubstitution[];
+  /** Cards shown so far, oldest first. */
+  sanctions?: LiveSanction[];
+  /** Timeouts called so far, oldest first. */
+  timeouts?: LiveTimeout[];
+}
 
 /**
  * A match being scored right now. Event-sourced: the score is derived from
  * `points`, never stored, so undo is exact and a mis-tap costs one tap to fix.
  */
-export interface LiveMatch {
+export interface LiveMatch extends RallyLog {
   id: string;
   /** Absent only on a match started before categories existed. */
   categoryId?: string;
@@ -290,21 +409,9 @@ export interface LiveMatch {
   date: string;
   venue: Venue;
   competition?: string;
-  bestOf: BestOf;
   startedAt: string;
-  points: LivePoint[];
-  /** How many sets have been closed. The current set index equals this. */
-  closedSets: number;
-  /** Starting positions per set, when the scorer entered them. Optional. */
-  rotations?: RotationBase[];
   /** Sets whose "set up the rotation?" prompt was dismissed. */
   rotationSkipped?: number[];
-  /** Our substitutions, oldest first. They need the set's positions to be entered. */
-  substitutions?: LiveSubstitution[];
-  /** Cards shown so far, oldest first. */
-  sanctions?: LiveSanction[];
-  /** Timeouts called so far, oldest first. */
-  timeouts?: LiveTimeout[];
 }
 
 export interface LiveTimeout extends Timeout {

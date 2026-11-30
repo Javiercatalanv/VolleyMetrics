@@ -6,6 +6,9 @@ node_modules/
 # Expo
 .expo/
 dist/
+
+# macOS app (desktop/)
+desktop/release/
 web-build/
 expo-env.d.ts
 

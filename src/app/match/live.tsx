@@ -12,10 +12,10 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { LostPointPanel } from '@/components/lost-point-panel';
-import { ReceptionPanel } from '@/components/reception-panel';
+import { ReceptionPanel, ServePanel } from '@/components/reception-panel';
 import { ScoreTable } from '@/components/score-table';
 import { SanctionCards } from '@/components/sanction-cards';
 import { PlayerChips } from '@/components/player-chips';
@@ -29,8 +29,10 @@ import { Text } from '@/components/ui/text';
 import { useToast } from '@/components/ui/toast';
 import { useLandscape, useShortScreen, useWideLayout } from '@/constants/layout';
 import { Fonts, IconSize, Radius, Spacing, TouchTarget } from '@/constants/theme';
+import { useGradeKeys } from '@/hooks/use-grade-keys';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
+import { Alert } from '@/lib/alert';
 import {
   TIMEOUTS_PER_SET,
   canScore,
@@ -55,9 +57,11 @@ import {
   rotationNow,
   setPoints,
 } from '@/lib/rotation';
-import { receptionRally } from '@/lib/reception';
+import { rallyLogOf } from '@/lib/rallies';
+import { receptionRally, serveRally } from '@/lib/reception';
 import { sanctionedOff, sanctionsOf, sendsOff } from '@/lib/sanctions';
 import { MAX_SUBSTITUTIONS, regularCount } from '@/lib/substitutions';
+import { saveRallyLog } from '@/store/rally-logs';
 import { useLiveStore } from '@/store/useLiveStore';
 import { useTeamStore } from '@/store/useTeamStore';
 import type { Player, PlayerPointKind } from '@/types';
@@ -78,6 +82,7 @@ export default function LiveMatchScreen() {
   const markOpponentError = useLiveStore((s) => s.markOpponentError);
   const explainLastLost = useLiveStore((s) => s.explainLastLost);
   const gradeReception = useLiveStore((s) => s.gradeReception);
+  const gradeServe = useLiveStore((s) => s.gradeServe);
   const closeSet = useLiveStore((s) => s.closeSet);
   const discard = useLiveStore((s) => s.discard);
   const skipRotation = useLiveStore((s) => s.skipRotation);
@@ -107,6 +112,8 @@ export default function LiveMatchScreen() {
     [players, categoryId],
   );
   const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  // On a laptop the rally just played is graded from the keyboard too.
+  useGradeKeys(roster);
 
   // The store clears on finish/discard; redirect rather than render a null match.
   if (!live) return <Redirect href="/matches" />;
@@ -145,6 +152,9 @@ export default function LiveMatchScreen() {
       ? playerById.get(receptionPoint.reception.playerId)
       : undefined,
   );
+  const servePoint = serveRally(live);
+  const servedBy = servePoint ? lastServer(live) : undefined;
+  const gradingPanel = !!(receptionPoint || servePoint);
   // The running score table: the same stat lines the match will be saved with.
   const scoreRows = toMatch(live).stats.flatMap((stat) => {
     const player = playerById.get(stat.playerId);
@@ -183,8 +193,10 @@ export default function LiveMatchScreen() {
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('common.save'),
-        onPress: () => {
+        onPress: async () => {
           const saved = addMatch({ ...toMatch(live), categoryId });
+          // The live match stays until its rallies are safe in their own key.
+          await saveRallyLog(saved.id, rallyLogOf(live)).catch(() => {});
           discard();
           router.replace(`/match/${saved.id}`);
           toast({ message: t('live.saved') });
@@ -541,7 +553,23 @@ export default function LiveMatchScreen() {
         />
       ) : null}
 
-      <View style={[styles.section, panelFirst && !receptionPoint && styles.flushTop]}>
+      {/* Our serve in the rally just played: how it went, if the scorer cares to say. */}
+      {servePoint ? (
+        <ServePanel
+          point={servePoint}
+          server={servedBy ? playerById.get(servedBy) : undefined}
+          onGrade={(evaluation) => gradeServe(servePoint.id, evaluation)}
+          style={[styles.section, panelFirst && styles.flushTop]}
+        />
+      ) : null}
+
+      {gradingPanel && Platform.OS === 'web' ? (
+        <Text variant="caption" color="textMuted" style={styles.keysHint}>
+          {t('live.keys')}
+        </Text>
+      ) : null}
+
+      <View style={[styles.section, panelFirst && !gradingPanel && styles.flushTop]}>
         <SegmentedControl<'us' | 'them'>
           accessibilityLabel={t('live.whoScored')}
           value={side}
@@ -649,15 +677,8 @@ export default function LiveMatchScreen() {
         </View>
       )}
 
-      <ScoreTable
-        rows={scoreRows}
-        footer={rotationBaseFor(live, setIndex) ? undefined : t('score.needsRotation')}
-        style={styles.section}
-      />
-
-      <Text variant="caption" color="textMuted" style={styles.note}>
-        {t('live.statsNote')}
-      </Text>
+      {/* While scoring, just the numbers: the explanations are on the setup screen. */}
+      <ScoreTable rows={scoreRows} notes={false} style={styles.section} />
 
       {!matchComplete ? (
         <Button
@@ -836,6 +857,7 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: Spacing.sm },
   flex: { flex: 1 },
   section: { marginTop: Spacing.xl },
+  keysHint: { marginTop: Spacing.sm },
   // The second column starts level with the first.
   flushTop: { marginTop: 0 },
   attribution: { gap: Spacing.md },
@@ -853,5 +875,4 @@ const styles = StyleSheet.create({
   opponentError: { justifyContent: 'center', paddingHorizontal: Spacing.md },
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.7 },
-  note: { marginTop: Spacing.lg },
 });

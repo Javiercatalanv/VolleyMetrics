@@ -1,6 +1,6 @@
 # VolleyMetrics
 
-Volleyball team manager for Android and iOS. Squads, rosters, live scoring, match
+Volleyball team manager for Android, iOS and macOS. Squads, rosters, live scoring, match
 history, statistics, videos and physical tests, stored on the device — no account,
 no internet, works in the gym with no signal.
 
@@ -54,6 +54,88 @@ nothing needs a custom build:
 npx eas build --platform android --profile preview   # APK you can sideload
 npx eas build --platform ios --profile preview       # needs an Apple Developer account
 ```
+
+## The macOS and Windows app
+
+The same app runs as a native Mac and Windows app: the web build of this
+codebase (`expo export -p web`) inside an Electron window, in `desktop/`. There
+is one codebase; the computer gets everything the phone has.
+
+```bash
+npm run desktop:install   # once: Electron and the packager, into desktop/node_modules
+npm run desktop           # build the web bundle and open the app
+npm run desktop:build     # build VolleyMetrics.app and its .dmg into desktop/release/
+npm run desktop:build:win # build the Windows installer into desktop/release/
+```
+
+`desktop:build` makes one `.dmg` for Apple Silicon (`arm64`) and one for Intel
+(`x64`). The app is signed ad hoc, not with a Developer ID, so the first time
+it is opened on another Mac: right-click it → **Open** (or System Settings →
+Privacy & Security → **Open Anyway**).
+
+`desktop:build:win` runs on the Mac too (no Windows or Wine needed) and makes
+`VolleyMetrics-Setup-<version>-x64.exe`, which also runs on Windows on ARM. It
+installs for the current user only (no administrator needed), lets them pick the
+folder, and adds Start menu and desktop shortcuts; the data lives in
+`%APPDATA%\VolleyMetrics` and survives uninstalling. The installer is not
+code-signed, so Windows SmartScreen shows "Windows protected your PC" the first
+time: **More info → Run anyway**.
+
+On Windows the menu bar is File / Edit / View / Help and hides until **Alt** is
+pressed; the shortcuts use **Ctrl** where the Mac uses **⌘**, **Alt+←** goes back,
+Settings is under File (**Ctrl+,**), and scrollbars are drawn thin to match the
+Mac. The Windows icon (`desktop/build/icon-win.png`) fills more of its square, as
+Windows icons do; `npm --prefix desktop run icon` draws both.
+
+Where the phone uses a native module, the computer does the same job its own way.
+Each has a `.web.ts(x)` twin next to the phone version, picked by the bundler:
+
+| On the phone | On the computer | Where |
+|---|---|---|
+| `Alert.alert` | Native alert (React Native Web's `Alert` does nothing) | `src/lib/alert.web.ts` |
+| Share sheet | Save panel (starts in Documents) | `src/lib/backup.web.ts` |
+| Document picker | Open panel | `src/lib/backup.web.ts` |
+| `react-native-view-shot` | The window's own pixels; `html2canvas` if the card doesn't fit on screen | `src/lib/capture.web.ts` |
+| `expo-print` | Chromium's PDF printer, A4 | `src/lib/capture.web.ts` |
+| Date picker | The system date input | `src/components/ui/date-field.web.tsx` |
+| Haptics | Skipped | — |
+
+The bridge between the page and the system is `desktop/preload.js`, typed in
+`src/lib/desktop.ts`; nothing else in the page can reach the system. The data
+lives in the app's own storage (`~/Library/Application Support/VolleyMetrics` on
+the Mac, `%APPDATA%\VolleyMetrics` on Windows),
+separate from any phone; move it across with **Settings → Export backup** and
+**Import file**, as between two phones.
+
+### The desktop layout
+
+On a computer (the Mac app, or a browser window at least 760px wide —
+`useDesktop()` in `src/constants/layout.ts`) the app lays itself out for a mouse
+and a big screen instead of a thumb; narrower, it falls back to the phone layout.
+
+- **Sidebar** (`src/components/desktop/sidebar.tsx`) instead of the dock: the five
+  sections, the squads (click to switch, pencil on hover to rename or delete),
+  the match in progress from any squad, and Settings. It stays beside every page.
+- **Page headers carry the actions** that float on the phone: *Score live* and
+  *Enter a finished match* on Home and Matches, *New player* on Team.
+- **Tables** for Matches and Team (`src/components/desktop/data-table.tsx`): click
+  a heading to sort, a row to open it; edit and delete appear on hover (delete
+  has Undo in the toast, as the swipe does on the phone). Matches can be searched
+  and filtered by result; the roster searched by name or number.
+- **Dashboards** for Home, Stats and the player profile: the numbers across the
+  top, then two columns. Videos is a widescreen grid.
+- **Dialogs** in the middle of the window where the phone slides a sheet up
+  (`src/components/ui/sheet-modal.tsx`).
+- **A footer** across the bottom of the window, the height of a sidebar item, with
+  the credit line (`src/components/desktop/credit-footer.tsx`).
+
+Mac touches: a menu bar in the app's language — **⌘1–⌘5** for the sections in the
+sidebar's order, **⌘,** for Settings, **⌘N** for a live match, **⇧⌘N** to enter a
+match, **⌥⌘N** for a new player, **⌘[** or **Esc** to go back — the window
+remembers its size and place, YouTube links open in the default browser, and
+long-press works with a held click. The icon (`desktop/build/icon.png`) is drawn
+from `assets/images/ball-mark.png`; after changing the ball, run
+`npm --prefix desktop run icon`.
 
 ## Categories
 
@@ -169,6 +251,8 @@ into `assets/sounds/` and point the one line in `src/constants/sounds.ts` at it
 The shipped `intro.wav` is one second of silence. Aim for about 2 seconds, since the
 intro holds for 2.2s; tapping to skip stops the sound. It follows the phone's
 silent switch, and a missing or unplayable file never blocks the intro.
+The Mac app (and the web) play the intro silently: opening an audio output
+there can make macOS ask for microphone access, which the app never uses.
 
 ### Changing the ball
 

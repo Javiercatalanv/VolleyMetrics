@@ -17,17 +17,21 @@ export interface ScoreRow {
 }
 
 /**
- * Each player's score, best first: receptions by grade (#, +, −), attack
+ * Each player's score, best first: receptions by grade (#, +, !, − with / and
+ * errors), attack
  * points and aces, and the total they add up to (see `performanceScore`).
  */
 export function ScoreTable({
   rows,
   footer,
+  notes = true,
   style,
 }: {
   rows: ScoreRow[];
   /** Shown instead of the table when there's nothing to score, or under it. */
   footer?: string;
+  /** False for the bare table: no legend, no footnote, and nothing at all until someone scores. */
+  notes?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const colors = useColors();
@@ -42,14 +46,17 @@ export function ScoreTable({
   const cols: [string, (s: PlayerMatchStat) => number][] = [
     ['#', (s) => s.receptionPerfect],
     ['+', (s) => s.receptionPositive],
-    ['−', (s) => s.receptionNegative + s.receptionErrors],
+    ['!', (s) => s.receptionOk],
+    ['−', (s) => s.receptionNegative + s.receptionOver + s.receptionErrors],
     [t('score.col.attack'), (s) => attackPoints(s)],
     [t('score.col.aces'), (s) => s.aces],
   ];
 
+  if (!notes && scored.length === 0) return null;
+
   return (
     <View style={style}>
-      <SectionHeader title={t('score.title')} hint={t('score.hint')} />
+      <SectionHeader title={t('score.title')} hint={notes ? t('score.hint') : undefined} />
       {scored.length === 0 ? (
         <Text variant="caption" color="textMuted">
           {footer ?? t('score.empty')}
@@ -102,10 +109,12 @@ export function ScoreTable({
               </View>
             ))}
           </Card>
-          <Text variant="caption" color="textMuted" style={styles.note}>
-            {t('score.footnote', { pct: formatPercent(positive, locale) })}
-            {footer ? ` ${footer}` : ''}
-          </Text>
+          {notes ? (
+            <Text variant="caption" color="textMuted" style={styles.note}>
+              {t('score.footnote', { pct: formatPercent(positive, locale) })}
+              {footer ? ` ${footer}` : ''}
+            </Text>
+          ) : null}
         </>
       )}
     </View>

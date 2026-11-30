@@ -8,6 +8,7 @@ import { LostPointSources } from '@/components/lost-point-sources';
 import { PointSources } from '@/components/point-sources';
 import { SanctionCards } from '@/components/sanction-cards';
 import { ScoreTable } from '@/components/score-table';
+import { SkillStats } from '@/components/skill-stats';
 import { StatTile } from '@/components/stat-tile';
 import { IconButton } from '@/components/ui/button';
 import { Columns } from '@/components/ui/columns';
@@ -18,9 +19,12 @@ import { Card, Divider, SectionHeader } from '@/components/ui/surfaces';
 import { Text } from '@/components/ui/text';
 import { useWideLayout } from '@/constants/layout';
 import { Spacing } from '@/constants/theme';
+import { useRallyLog } from '@/hooks/use-rally-log';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
 import { formatEfficiency } from '@/lib/format';
+import { ralliesOf } from '@/lib/rallies';
+import { filterRallies } from '@/lib/skill-stats';
 import { youTubeWatchUrl } from '@/lib/youtube';
 import {
   hasSetStats,
@@ -77,6 +81,18 @@ export default function MatchDetailScreen() {
   }, [shown, playerById]);
 
   const totals = useMemo(() => sumStats(shown?.stats ?? []), [shown]);
+
+  // A match scored live keeps its rallies: serve and reception are read from them.
+  const log = useRallyLog(id);
+  const setters = useMemo(
+    () => new Set(players.filter((p) => p.positions[0] === 'setter').map((p) => p.id)),
+    [players],
+  );
+  const rallies = useMemo(() => (log ? ralliesOf(log, setters) : []), [log, setters]);
+  const shownRallies = useMemo(
+    () => (setIndex === null ? rallies : filterRallies(rallies, { setIndex })),
+    [rallies, setIndex],
+  );
 
   if (!match || !shown) {
     return (
@@ -377,6 +393,8 @@ export default function MatchDetailScreen() {
         </View>
 
         <ScoreTable rows={boxScore} style={styles.section} />
+
+        {log ? <SkillStats rallies={shownRallies} playerById={playerById} style={styles.section} /> : null}
       </View>
     ) : null;
 

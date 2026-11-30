@@ -29,7 +29,14 @@ import { TextField } from '@/components/ui/fields';
 import { Card } from '@/components/ui/surfaces';
 import { Text } from '@/components/ui/text';
 import { useToast } from '@/components/ui/toast';
-import { MaxContentWidth, useDockInset, useSidePadding } from '@/constants/layout';
+import {
+  DesktopContentWidth,
+  MaxContentWidth,
+  SidebarWidth,
+  useDesktop,
+  useDockInset,
+  useSidePadding,
+} from '@/constants/layout';
 import { IconSize, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
@@ -52,8 +59,10 @@ const GAP = Spacing.md;
 export default function VideosScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const side = useSidePadding();
+  const phoneSide = useSidePadding();
   const dockInset = useDockInset();
+  const desktop = useDesktop();
+  const side = desktop ? Spacing.xxl : phoneSide;
   const toast = useToast();
   const { t, formatDate } = useTranslation();
   const { width } = useWindowDimensions();
@@ -80,10 +89,14 @@ export default function VideosScreen() {
     return match ? `${t('common.vs')} ${match.opponent} · ${formatDate(match.date)}` : undefined;
   };
 
-  // Two squares across on a phone, three once there is room for them.
-  const columns = width >= 600 ? 3 : 2;
-  const contentWidth = Math.min(width, MaxContentWidth) - side * 2;
-  const tileSize = Math.floor((contentWidth - GAP * (columns - 1)) / columns);
+  // Two squares across on a phone, three once there is room for them. A computer
+  // gets widescreen tiles, as many as the window holds.
+  const contentWidth = desktop
+    ? Math.min(width - SidebarWidth, DesktopContentWidth) - side * 2
+    : Math.min(width, MaxContentWidth) - side * 2;
+  const columns = desktop ? (contentWidth >= 1000 ? 4 : 3) : width >= 600 ? 3 : 2;
+  const tileWidth = Math.floor((contentWidth - GAP * (columns - 1)) / columns);
+  const tileHeight = desktop ? Math.round((tileWidth * 9) / 16) : tileWidth;
 
   const loadDetails = async (video: Pick<Video, 'id' | 'youtubeId'>) => {
     const details = await fetchYouTubeDetails(video.youtubeId);
@@ -151,7 +164,12 @@ export default function VideosScreen() {
         keyboardDismissMode="on-drag"
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + Spacing.sm, paddingBottom: dockInset, paddingHorizontal: side },
+          desktop && styles.desktopContent,
+          {
+            paddingTop: insets.top + (desktop ? Spacing.xl : Spacing.sm),
+            paddingBottom: dockInset,
+            paddingHorizontal: side,
+          },
         ]}
         columnWrapperStyle={{ gap: GAP }}
         ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
@@ -166,26 +184,28 @@ export default function VideosScreen() {
                 .filter(Boolean)
                 .join(' · ')}
             />
-            <Card tone="flat" style={styles.addCard}>
-              <TextField
-                label={t('videos.linkLabel')}
-                value={link}
-                onChangeText={(value) => {
-                  setLink(value);
-                  if (error) setError(undefined);
-                }}
-                placeholder={t('videos.placeholder')}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                returnKeyType="done"
-                onSubmitEditing={add}
-                error={error}
-              />
+            <Card tone="flat" style={[styles.addCard, desktop && styles.addRow]}>
+              <View style={desktop && styles.addField}>
+                <TextField
+                  label={t('videos.linkLabel')}
+                  value={link}
+                  onChangeText={(value) => {
+                    setLink(value);
+                    if (error) setError(undefined);
+                  }}
+                  placeholder={t('videos.placeholder')}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  returnKeyType="done"
+                  onSubmitEditing={add}
+                  error={error}
+                />
+              </View>
               <Button
                 label={t('videos.add')}
                 icon={Plus}
-                fullWidth
+                fullWidth={!desktop}
                 disabled={!link.trim()}
                 onPress={add}
               />
@@ -198,14 +218,15 @@ export default function VideosScreen() {
         renderItem={({ item }) => (
           <VideoTile
             video={item}
-            size={tileSize}
+            width={tileWidth}
+            height={tileHeight}
             matchLabel={matchLabel(item)}
             onPress={() => open(item)}
             onOptions={() => setSelected(item)}
             onDelete={() => remove(item)}
           />
         )}
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={desktop}
       />
 
       <ActionSheet
@@ -257,14 +278,16 @@ export default function VideosScreen() {
 
 function VideoTile({
   video,
-  size,
+  width,
+  height,
   matchLabel,
   onPress,
   onOptions,
   onDelete,
 }: {
   video: Video;
-  size: number;
+  width: number;
+  height: number;
   /** "vs Rival · 12 Sep 2026" when the footage is linked to a match. */
   matchLabel?: string;
   onPress: () => void;
@@ -288,7 +311,7 @@ function VideoTile({
       onLongPress={onOptions}
       style={({ pressed }) => [
         styles.tile,
-        { width: size, height: size, backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        { width, height, backgroundColor: colors.surfaceAlt, borderColor: colors.border },
         pressed && styles.pressed,
       ]}>
       {/* The thumbnail is 4:3 with black bars top and bottom; scaling it to 4/3 of
@@ -335,7 +358,11 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
+  desktopContent: { maxWidth: DesktopContentWidth },
   addCard: { gap: Spacing.md, marginBottom: Spacing.xl },
+  // On a computer the link and its button share one line.
+  addRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  addField: { flex: 1 },
   tile: {
     borderRadius: Radius.lg,
     borderWidth: StyleSheet.hairlineWidth,

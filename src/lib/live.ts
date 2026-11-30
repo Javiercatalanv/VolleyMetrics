@@ -142,9 +142,9 @@ const tally = (points: LivePoint[], servedBy: Map<string, string>) => {
     }
     // Their serve, received by one of ours: graded on either side's point.
     if (countsAsGraded(point)) {
-      const { grade, playerId } = point.reception!;
+      const { evaluation, playerId } = point.reception!;
       const stat = byPlayer.get(playerId!) ?? emptyStat(playerId!);
-      stat[GRADE_STAT[grade!]] += 1;
+      stat[GRADE_STAT[evaluation!]] += 1;
       stat.receptions += 1;
       byPlayer.set(playerId!, stat);
     }

@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
 import { Button, IconButton } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/text';
 import { useToast } from '@/components/ui/toast';
 import { Spacing } from '@/constants/theme';
 import { useTranslation } from '@/i18n';
+import { Alert } from '@/lib/alert';
 import { todayISO } from '@/lib/format';
 import {
   METRIC_GROUPS,

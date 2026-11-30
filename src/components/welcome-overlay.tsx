@@ -86,11 +86,15 @@ export function WelcomeOverlay({ onFinish }: { onFinish: () => void }) {
   useEffect(() => {
     // Plays once, with the animation. Audio follows the phone's silent switch by
     // default, and a missing or undecodable file must never block the intro.
-    try {
-      player.current = createAudioPlayer(IntroSound);
-      player.current.play();
-    } catch {
-      player.current = null;
+    // The Mac and web stay silent: opening an audio output there can make macOS
+    // ask for the microphone, which the app never uses.
+    if (Platform.OS !== 'web') {
+      try {
+        player.current = createAudioPlayer(IntroSound);
+        player.current.play();
+      } catch {
+        player.current = null;
+      }
     }
 
     if (reducedMotion) {

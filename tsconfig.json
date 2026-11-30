@@ -21,6 +21,8 @@
     "node_modules",
     "tests",
     "scripts",
+    "desktop",
+    "dist",
     "android",
     "ios"
   ]

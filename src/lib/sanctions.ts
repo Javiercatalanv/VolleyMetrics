@@ -3,6 +3,7 @@ import type {
   LiveMatch,
   LivePoint,
   LiveSanction,
+  RallyLog,
   SanctionKind,
   SanctionedMember,
 } from '@/types';
@@ -20,7 +21,7 @@ export const isDelay = (kind: SanctionKind) => kind === 'delayWarning' || kind =
 /** The cards that send a team member off: for the set, or for the match. */
 export const sendsOff = (kind: SanctionKind) => kind === 'expulsion' || kind === 'disqualification';
 
-export const sanctionsOf = (live: LiveMatch, team: 'us' | 'them') =>
+export const sanctionsOf = (live: RallyLog, team: 'us' | 'them') =>
   (live.sanctions ?? []).filter((s) => s.team === team);
 
 /**
@@ -63,7 +64,7 @@ export const recordOf = (live: LiveMatch, team: 'us' | 'them', who: Offender): L
  * Our players who may not play right now: expelled from this set, or
  * disqualified from the match (21.3.2, 21.3.3).
  */
-export const sanctionedOff = (live: LiveMatch, setIndex = live.closedSets) =>
+export const sanctionedOff = (live: RallyLog, setIndex = live.closedSets) =>
   new Set(
     sanctionsOf(live, 'us')
       .filter(
@@ -102,8 +103,8 @@ export const withSanction = (
     // Our penalty is their point, from a sanction; theirs is ours, an opponent error.
     const point: LivePoint =
       input.team === 'us'
-        ? { id: newId(), team: 'them', setIndex, cause: 'sanction' }
-        : { id: newId(), team: 'us', setIndex, kind: 'opponentError' };
+        ? { id: newId(), team: 'them', setIndex, at: new Date().toISOString(), cause: 'sanction' }
+        : { id: newId(), team: 'us', setIndex, at: new Date().toISOString(), kind: 'opponentError' };
     card.pointId = point.id;
     points = [...points, point];
   }

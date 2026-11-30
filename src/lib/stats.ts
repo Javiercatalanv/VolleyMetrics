@@ -7,7 +7,7 @@ import {
   type Match,
   type Player,
   type PlayerMatchStat,
-  type ReceptionGrade,
+  type ReceptionEvaluation,
   type StatKey,
 } from '@/types';
 
@@ -38,13 +38,15 @@ export const points = (s: StatTotals | PlayerMatchStat) => attackPoints(s) + s.a
 
 /**
  * What each action is worth in a player's score: receptions by grade —
- * doble positiva +2, positiva +1, negativa −1, and an ace against (the
- * reception error) −1 too — plus one per attack point (kill or tip) and per ace.
+ * # +2, + +1, ! 0, − −1, / −1, and an ace against (the reception error) −1
+ * too — plus one per attack point (kill or tip) and per ace.
  */
 export const SCORE_VALUES = {
   receptionPerfect: 2,
   receptionPositive: 1,
+  receptionOk: 0,
   receptionNegative: -1,
+  receptionOver: -1,
   receptionError: -1,
   attackPoint: 1,
   ace: 1,
@@ -53,16 +55,20 @@ export const SCORE_VALUES = {
 export const performanceScore = (s: StatTotals | PlayerMatchStat) =>
   SCORE_VALUES.receptionPerfect * s.receptionPerfect +
   SCORE_VALUES.receptionPositive * s.receptionPositive +
+  SCORE_VALUES.receptionOk * s.receptionOk +
   SCORE_VALUES.receptionNegative * s.receptionNegative +
+  SCORE_VALUES.receptionOver * s.receptionOver +
   SCORE_VALUES.receptionError * s.receptionErrors +
   SCORE_VALUES.attackPoint * attackPoints(s) +
   SCORE_VALUES.ace * s.aces;
 
 /** The stat line column each grade counts in. */
-export const GRADE_STAT: Record<ReceptionGrade, StatKey> = {
-  perfect: 'receptionPerfect',
-  positive: 'receptionPositive',
-  negative: 'receptionNegative',
+export const GRADE_STAT: Record<ReceptionEvaluation, StatKey> = {
+  '#': 'receptionPerfect',
+  '+': 'receptionPositive',
+  '!': 'receptionOk',
+  '-': 'receptionNegative',
+  '/': 'receptionOver',
 };
 
 /**
@@ -71,13 +77,18 @@ export const GRADE_STAT: Record<ReceptionGrade, StatKey> = {
  * error: the same reception is never counted twice.
  */
 export const countsAsGraded = (point: LivePoint) =>
-  !!point.reception?.grade &&
+  !!point.reception?.evaluation &&
   !!point.reception.playerId &&
   !(point.team === 'them' && point.cause === 'theirAce' && point.playerId);
 
 /** Every graded reception, errors (aces against) included. */
 export const gradedReceptions = (s: StatTotals | PlayerMatchStat) =>
-  s.receptionPerfect + s.receptionPositive + s.receptionNegative + s.receptionErrors;
+  s.receptionPerfect +
+  s.receptionPositive +
+  s.receptionOk +
+  s.receptionNegative +
+  s.receptionOver +
+  s.receptionErrors;
 
 /**
  * Share of receptions graded positiva or doble positiva — the reception

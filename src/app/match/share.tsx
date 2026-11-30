@@ -1,9 +1,7 @@
-import * as Print from 'expo-print';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { FileText, Image as ImageIcon, Share2, UserX } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { captureRef } from 'react-native-view-shot';
 
 import { MatchShareCard, SHARE_CARD_WIDTH } from '@/components/match-share-card';
 import { Button } from '@/components/ui/button';
@@ -14,8 +12,10 @@ import { useToast } from '@/components/ui/toast';
 import { Colors, Spacing } from '@/constants/theme';
 import { useTranslation } from '@/i18n';
 import { shareAs, shareClubFile } from '@/lib/backup';
+import { captureView, printPdf } from '@/lib/capture';
 import { matchFileName, matchReport, reportHtml } from '@/lib/report';
 import { matchBundle } from '@/lib/transfer';
+import { loadRallyLog } from '@/store/rally-logs';
 import { useTeamStore } from '@/store/useTeamStore';
 
 type Busy = 'image' | 'pdf' | 'file' | null;
@@ -65,26 +65,20 @@ export default function ShareMatchScreen() {
   const shareImage = () =>
     run('image', async () => {
       // Three times the card's size: crisp on any phone that receives it.
-      const uri = await captureRef(cardRef, {
-        format: 'png',
-        quality: 1,
-        result: 'tmpfile',
-        width: SHARE_CARD_WIDTH * 3,
-      });
+      const uri = await captureView(cardRef, SHARE_CARD_WIDTH * 3);
       return shareAs(uri, name, 'png');
     });
 
   const sharePdf = () =>
     run('pdf', async () => {
       const html = reportHtml(match, report, { t, locale, formatDate, teamName, playerById });
-      // A4 in points.
-      const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
-      return shareAs(uri, name, 'pdf');
+      const uri = await printPdf(html);
+      return uri ? shareAs(uri, name, 'pdf') : true;
     });
 
   const shareFile = () =>
     run('file', async () => {
-      const bundle = matchBundle(useTeamStore.getState(), match.id);
+      const bundle = matchBundle(useTeamStore.getState(), match.id, await loadRallyLog(match.id));
       return bundle ? shareClubFile(bundle, `${name}.json`) : false;
     });
 

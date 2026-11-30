@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Switch, View } from 'react-native';
 
 import { Button, IconButton } from '@/components/ui/button';
 import { Field, MultiChoiceChips, TextField } from '@/components/ui/fields';
@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/toast';
 import { Spacing } from '@/constants/theme';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
+import { Alert } from '@/lib/alert';
 import { snapshotPlayer, useTeamStore } from '@/store/useTeamStore';
 import { POSITIONS, type Player, type Position } from '@/types';
 

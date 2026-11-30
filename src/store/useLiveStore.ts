@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { TIMEOUTS_PER_SET, canScore, scoreForSet, timeoutsUsed } from '@/lib/live';
 import { withSanction, withoutSanction } from '@/lib/sanctions';
+import { upgradeLog } from '@/lib/rallies';
 import { lineupNow, setPoints } from '@/lib/rotation';
 import type {
   BestOf,
@@ -15,6 +16,7 @@ import type {
   PlayerPointKind,
   Reception,
   RotationBase,
+  ServeEvaluation,
   Venue,
 } from '@/types';
 
@@ -42,6 +44,8 @@ interface LiveState {
   explainLastLost: (cause: LossCause, playerId?: string) => void;
   /** Grades our reception of their serve in one rally, and who received it. */
   gradeReception: (pointId: string, reception: Reception) => void;
+  /** Grades our serve in one rally; undefined clears it. */
+  gradeServe: (pointId: string, evaluation: ServeEvaluation | undefined) => void;
   closeSet: () => void;
   discard: () => void;
   /** Records where both teams stand right now in the current set, and who serves. */
@@ -122,7 +126,12 @@ export const useLiveStore = create<LiveState>()(
         set((state) => {
           // Guarded here too, so no stray tap can create a phantom extra set.
           if (!state.live || !canScore(state.live)) return {};
-          const point: LivePoint = { id: newId(), team, setIndex: state.live.closedSets };
+          const point: LivePoint = {
+            id: newId(),
+            team,
+            setIndex: state.live.closedSets,
+            at: new Date().toISOString(),
+          };
           return update(state, { points: [...state.live.points, point] });
         }),
 
@@ -152,9 +161,22 @@ export const useLiveStore = create<LiveState>()(
             ? update(state, {
                 points: state.live.points.map((p) =>
                   p.id === pointId
-                    ? { ...p, reception: reception.grade || reception.playerId ? reception : undefined }
+                    ? { ...p, reception: reception.evaluation || reception.playerId ? reception : undefined }
                     : p,
                 ),
+              })
+            : {},
+        ),
+
+      gradeServe: (pointId, evaluation) =>
+        set((state) =>
+          state.live
+            ? update(state, {
+                points: state.live.points.map((p) => {
+                  if (p.id !== pointId) return p;
+                  const { serve: _old, ...rest } = p;
+                  return evaluation ? { ...rest, serve: evaluation } : rest;
+                }),
               })
             : {},
         ),
@@ -261,6 +283,12 @@ export const useLiveStore = create<LiveState>()(
     {
       name: 'letuny.live.v1',
       storage: createJSONStorage(() => AsyncStorage),
+      // v0 → v1: reception grades move to the six-code scale (# + ! − /).
+      version: 1,
+      migrate: (persisted) => {
+        const saved = (persisted ?? {}) as { live?: LiveMatch | null };
+        return { live: saved.live ? upgradeLog(saved.live) : null } as LiveState;
+      },
       // Persisted so a backgrounded or killed app never loses a match in progress.
       partialize: ({ live }) => ({ live }),
       onRehydrateStorage: () => () => useLiveStore.setState({ hydrated: true }),

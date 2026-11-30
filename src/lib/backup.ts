@@ -2,8 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
-import type { ClubData } from '@/lib/categories';
-import { toBackup } from '@/lib/transfer';
+import { toBackup, type ClubFile } from '@/lib/transfer';
 
 /**
  * A file in the cache under a name people can read. The name goes into a URI,
@@ -14,7 +13,7 @@ const cacheFile = (fileName: string) =>
   new FileSystem.File(FileSystem.Paths.cache, encodeURIComponent(fileName));
 
 /** Writes club data to a temp JSON file and hands it to the system share sheet. */
-export async function shareClubFile(data: ClubData, filename: string): Promise<boolean> {
+export async function shareClubFile(data: ClubFile, filename: string): Promise<boolean> {
   const file = cacheFile(filename);
   if (file.exists) file.delete();
   file.create();
@@ -48,7 +47,7 @@ export async function shareAs(uri: string, name: string, type: keyof typeof SHAR
   return true;
 }
 
-export const exportBackup = (data: ClubData) =>
+export const exportBackup = (data: ClubFile) =>
   shareClubFile(data, `VolleyMetrics backup (${new Date().toISOString().slice(0, 10)}).json`);
 
 /** Lets the user pick a shared file; null if they cancelled. */

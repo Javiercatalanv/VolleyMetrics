@@ -1,4 +1,4 @@
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Spacing } from './theme';
@@ -8,6 +8,25 @@ export const MaxContentWidth = 620;
 
 /** The measure for screens laid out in two columns once there is room. */
 export const WideContentWidth = 1080;
+
+/** On a computer: the measure of pages beside the sidebar. */
+export const DesktopContentWidth = 1240;
+
+/** Width of the desktop sidebar. */
+export const SidebarWidth = 248;
+
+/** From this window width the Mac and web get the desktop layout; narrower, the phone's. */
+const DESKTOP_MIN_WIDTH = 760;
+
+/**
+ * True on a computer with room for it: a sidebar instead of the dock, tables
+ * instead of cards, actions in the page header instead of floating buttons.
+ * Follows the window as it is resized.
+ */
+export function useDesktop() {
+  const { width } = useWindowDimensions();
+  return Platform.OS === 'web' && width >= DESKTOP_MIN_WIDTH;
+}
 
 /** From this width two columns fit side by side: a phone on its side, or a tablet. */
 const WIDE_LAYOUT_MIN_WIDTH = 700;
@@ -56,9 +75,10 @@ export function useDockBottom() {
   return Math.max(insets.bottom - Spacing.sm, Spacing.md);
 }
 
-/** Distance from the screen bottom to the dock's top edge. */
+/** Distance from the screen bottom to the dock's top edge. There is no dock on a computer. */
 export function useDockTop() {
-  return useDockBottom() + DockHeight;
+  const bottom = useDockBottom();
+  return useDesktop() ? 0 : bottom + DockHeight;
 }
 
 /** Bottom padding for tab-screen content, so the last row scrolls clear of the dock. */
