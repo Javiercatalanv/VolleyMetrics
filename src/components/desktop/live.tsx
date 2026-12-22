@@ -44,13 +44,13 @@ import {
 import { CODE_SLUG, RECEPTION_CODES, SERVE_CODES } from '@/lib/reception';
 import { BACK_ROW, FRONT_ROW, lineupNow, onCourt, rotationNow, serveCredits, setPoints } from '@/lib/rotation';
 import { sanctionedOff, sanctionsOf, sendsOff } from '@/lib/sanctions';
-import { OUR_ERRORS, THEIR_PLAY, causeNamesPlayer, performanceScore, points as pointsOf } from '@/lib/stats';
+import { OUR_ERRORS, THEIR_PLAY, causeNamesPlayer, points as pointsOf } from '@/lib/stats';
 import { MAX_SUBSTITUTIONS, regularCount } from '@/lib/substitutions';
 import { useLiveStore } from '@/store/useLiveStore';
 import { useTeamStore } from '@/store/useTeamStore';
 import type { LiveMatch, LivePoint, LossCause, Player, PointKind, ReceptionEvaluation, ServeEvaluation } from '@/types';
 
-import { DButton, Kbd, Meter, Num, Segmented, T, Title } from './ui';
+import { DButton, Kbd, Meter, Num, T, Title } from './ui';
 
 const KINDS = Object.keys(KIND_KEYS) as PointKind[];
 /** Without the sanction's: that point is noted with the card. */
@@ -948,37 +948,23 @@ function RallyList({
   );
 }
 
-/** Who has the points, or the performance score, in the match so far. */
+/** Who has the points in the match so far. */
 function Tally({ live, playerById }: { live: LiveMatch; playerById: Map<string, Player> }) {
   const colors = useColors();
   const { t } = useTranslation();
-  const [view, setView] = useState<'points' | 'score'>('points');
-  const { stats, opponentErrors = 0 } = useMemo(() => toMatch(live), [live]);
-  const value = view === 'points' ? pointsOf : performanceScore;
+  const { stats, opponentErrors: given = 0 } = useMemo(() => toMatch(live), [live]);
   const rows = stats
     .flatMap((stat) => {
       const player = playerById.get(stat.playerId);
-      const total = value(stat);
+      const total = pointsOf(stat);
       return player && total !== 0 ? [{ player, total }] : [];
     })
     .sort((a, b) => b.total - a.total || a.player.number - b.player.number);
-  const given = view === 'points' ? opponentErrors : 0;
   const max = Math.max(1, given, ...rows.map((r) => r.total));
 
   return (
     <View style={[styles.tally, { borderColor: colors.borderStrong }]}>
-      <View style={styles.titleRow}>
-        <Title>{t('desktop.live.matchPoints')}</Title>
-        <Segmented
-          label={t('desktop.live.matchPoints')}
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'points', label: t('report.col.points') },
-            { value: 'score', label: t('desktop.col.score') },
-          ]}
-        />
-      </View>
+      <Title>{t('desktop.live.matchPoints')}</Title>
       <ScrollView style={styles.tallyRows}>
         {rows.length === 0 && given === 0 ? <T color="textMuted">{t('score.empty')}</T> : null}
         {rows.map(({ player, total }) => (
