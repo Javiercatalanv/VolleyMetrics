@@ -48,6 +48,19 @@ const PAIRS = [
   ['border', 'surface', 1.2, 'divider visibility'],
   ['cardYellowEdge', 'surface', 3.0, 'yellow card outline'],
   ['cardRed', 'surface', 3.0, 'red card'],
+  ['onSidebar', 'sidebar', 4.5, 'desktop sidebar'],
+  ['onSidebarMuted', 'sidebar', 4.5, 'desktop sidebar, muted'],
+  ['onSidebarMuted', 'sidebarAlt', 4.5, 'desktop sidebar, hovered'],
+  ['onBoard', 'boardThem', 4.5, 'desktop scoreboard, them'],
+  ['onBoardMuted', 'boardThem', 4.5, 'desktop scoreboard, them, muted'],
+  ['onBoardMuted', 'primary', 4.5, 'desktop scoreboard, us, muted'],
+  ['text', 'selected', 4.5, 'picked row'],
+  ['textSecondary', 'selected', 4.5, 'picked row, secondary'],
+  ['onChart', 'chart2', 4.5, 'share label'],
+  ['onChart', 'chart3', 4.5, 'share label'],
+  ['onShade2', 'shade2', 4.5, 'second of a column'],
+  ['onChartNeutral', 'chartNeutral', 4.5, 'share label, their play'],
+  ['text', 'chartRest', 4.5, 'share label, rest'],
 ];
 
 let failures = 0;

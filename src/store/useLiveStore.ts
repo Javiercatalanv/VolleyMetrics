@@ -42,6 +42,8 @@ interface LiveState {
   markOpponentError: () => void;
   /** Says why the opponent won their last point in the current set, and which of ours erred. */
   explainLastLost: (cause: LossCause, playerId?: string) => void;
+  /** Says how any point came about, by its id: the desktop can go back to an earlier rally. */
+  classifyPoint: (pointId: string, how: Pick<LivePoint, 'playerId' | 'kind' | 'cause'>) => void;
   /** Grades our reception of their serve in one rally, and who received it. */
   gradeReception: (pointId: string, reception: Reception) => void;
   /** Grades our serve in one rally; undefined clears it. */
@@ -151,6 +153,15 @@ export const useLiveStore = create<LiveState>()(
         }),
 
       attributeLast: (playerId, kind) => set((state) => classifyLast(state, 'us', { playerId, kind })),
+
+      classifyPoint: (pointId, how) =>
+        set((state) =>
+          state.live
+            ? update(state, {
+                points: state.live.points.map((p) => (p.id === pointId ? { ...p, ...how } : p)),
+              })
+            : {},
+        ),
 
       markOpponentError: () =>
         set((state) => classifyLast(state, 'us', { playerId: undefined, kind: 'opponentError' })),

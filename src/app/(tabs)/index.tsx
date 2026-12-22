@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { CategorySwitcher } from '@/components/category-switcher';
 import { BarList, type BarDatum } from '@/components/charts/bar-list';
-import { MatchTable, NewMatchButtons } from '@/components/desktop/match-table';
+import { DesktopHome } from '@/components/desktop/home';
 import { FormStrip } from '@/components/form-strip';
 import { Jersey } from '@/components/jersey';
 import { LiveBanner } from '@/components/live-banner';
@@ -15,7 +15,6 @@ import { StatTile } from '@/components/stat-tile';
 import { Button, IconButton } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 import { Card, SectionHeader } from '@/components/ui/surfaces';
-import { Text } from '@/components/ui/text';
 import { useDesktop, useDockInset } from '@/constants/layout';
 import { Spacing } from '@/constants/theme';
 import { useTranslation } from '@/i18n';
@@ -29,10 +28,13 @@ import {
 } from '@/store/useTeamStore';
 
 export default function HomeScreen() {
+  return useDesktop() ? <DesktopHome /> : <PhoneHome />;
+}
+
+function PhoneHome() {
   const router = useRouter();
   const { t, locale } = useTranslation();
   const dockInset = useDockInset();
-  const desktop = useDesktop();
 
   const category = useActiveCategory();
   const roster = useCategoryPlayers();
@@ -55,14 +57,12 @@ export default function HomeScreen() {
   }, [matches]);
 
   // The store lists newest first already; sorted anyway so this never depends on it.
-  // A computer has room for twice as many.
-  const recentCount = desktop ? RECENT_MATCHES * 2 : RECENT_MATCHES;
   const recent = useMemo(
     () =>
       [...matches]
         .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
-        .slice(0, recentCount),
-    [matches, recentCount],
+        .slice(0, RECENT_MATCHES),
+    [matches],
   );
 
   const leaders = useMemo<BarDatum[]>(() => {
@@ -75,71 +75,6 @@ export default function HomeScreen() {
       leading: <Jersey number={entry.player.number} size={28} />,
     }));
   }, [matches, players]);
-
-  if (desktop) {
-    // A dashboard: the season in one row of numbers, then the latest matches
-    // beside the form and the leaders. Squads and settings live in the sidebar.
-    return (
-      <Screen edges={{ top: true, bottom: false }} wide>
-        <ScreenHeader
-          title={category?.name ?? t('home.greeting')}
-          subtitle={t('home.rosterCount', { count: roster.length })}
-          action={<NewMatchButtons />}
-        />
-        <LiveBanner />
-        <View style={styles.kpis}>
-          <StatTile label={t('home.wins')} value={String(record.wins)} valueColor="win" />
-          <StatTile label={t('home.losses')} value={String(record.losses)} valueColor="loss" />
-          <StatTile label={t('home.winRate')} value={formatPercent(record.winRate, locale)} />
-          <StatTile
-            label={t('home.sets')}
-            value={`${record.setsWon}–${record.setsLost}`}
-            hint={t('home.played', { count: record.played })}
-          />
-          <StatTile
-            label={t('home.points')}
-            value={`${pointsFor}–${pointsAgainst}`}
-            hint={t('home.pointsHint')}
-          />
-        </View>
-        <View style={styles.dashboard}>
-          <View style={styles.main}>
-            <SectionHeader
-              title={t('home.recent')}
-              action={
-                <Button label={t('home.seeAll')} variant="ghost" onPress={() => router.push('/matches')} />
-              }
-            />
-            <MatchTable
-              matches={recent}
-              compact
-              empty={
-                <Text variant="body" color="textMuted">
-                  {t('matches.emptyBody')}
-                </Text>
-              }
-            />
-          </View>
-          <View style={styles.side}>
-            {record.played > 0 ? (
-              <View>
-                <SectionHeader title={t('form.title')} />
-                <Card tone="flat">
-                  <FormStrip matches={matches} />
-                </Card>
-              </View>
-            ) : null}
-            <View>
-              <SectionHeader title={t('home.leaders')} />
-              <Card tone="flat">
-                <BarList data={leaders} emptyLabel={t('home.noLeaders')} />
-              </Card>
-            </View>
-          </View>
-        </View>
-      </Screen>
-    );
-  }
 
   return (
     <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset}>
@@ -222,8 +157,4 @@ const styles = StyleSheet.create({
   section: { marginTop: Spacing.xl },
   wideTile: { minWidth: 140 },
   recent: { gap: Spacing.sm },
-  kpis: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.xxl },
-  dashboard: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xl },
-  main: { flex: 3, minWidth: 0 },
-  side: { flex: 2, minWidth: 0, gap: Spacing.xl },
 });

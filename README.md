@@ -113,24 +113,38 @@ On a computer (the Mac app, or a browser window at least 760px wide —
 `useDesktop()` in `src/constants/layout.ts`) the app lays itself out for a mouse
 and a big screen instead of a thumb; narrower, it falls back to the phone layout.
 
-- **Sidebar** (`src/components/desktop/sidebar.tsx`) instead of the dock: the five
-  sections, the squads (click to switch, pencil on hover to rename or delete),
-  the match in progress from any squad, and Settings. It stays beside every page.
-- **Page headers carry the actions** that float on the phone: *Score live* and
-  *Enter a finished match* on Home and Matches, *New player* on Team.
-- **Tables** for Matches and Team (`src/components/desktop/data-table.tsx`): click
-  a heading to sort, a row to open it; edit and delete appear on hover (delete
-  has Undo in the toast, as the swipe does on the phone). Matches can be searched
-  and filtered by result; the roster searched by name or number.
-- **Dashboards** for Home, Stats and the player profile: the numbers across the
-  top, then two columns. Videos is a widescreen grid.
-- **Dialogs** in the middle of the window where the phone slides a sheet up
-  (`src/components/ui/sheet-modal.tsx`).
-- **A footer** across the bottom of the window, the height of a sidebar item, with
-  the credit line (`src/components/desktop/credit-footer.tsx`).
+Each route picks its layout and hands over: the desktop pages live in
+`src/components/desktop/`, built from the small parts in `ui.tsx` (13 px text,
+32 px controls, panes split by hairlines). They share stores, `lib/` and
+translations with the phone, never its layout.
+
+- **Sidebar** (`sidebar.tsx`): the squad, the five sections, and one spot that
+  starts a live match or goes back into the one in progress. It shrinks to icons
+  while scoring and in narrow windows.
+- **Search** (`palette.tsx`): **⌘K** / **Ctrl K** from any page finds matches,
+  players and actions. What matches is decided in `src/lib/search.ts`.
+- **Lists beside their details** for Matches, Team and Videos: a click changes the
+  right-hand pane, and `/match/:id` and `/player/:id` open the same view. Tables
+  (`data-table.tsx`) sort by any heading; edit and delete appear on hover, with
+  Undo in the toast. Below 1180 px wide the panes stack.
+- **Stats** puts every player against every figure in one table, the three best of
+  each column shaded.
+- **Forms open as dialogs** over the page (`dialog.tsx`; widths by route in
+  `DIALOG_WIDTH`), in `forms/`. What a form knows and checks lives in
+  `src/hooks/forms/`, shared with the phone's screen, so a rule is written once.
+  Enter saves, Esc closes. A finished match is typed into one grid, every player
+  against every figure: Tab goes along the row, Enter and the arrows between
+  players. Starting a live match fills in the six positions from the last match
+  scored with them.
+- **Live scoring** (`live.tsx`, from 1100×600; smaller windows get the phone's
+  layout on its side) shows the court, the scoreboard and every rally at once. Any
+  rally of the set can be picked from the list and corrected. The keyboard does it
+  all (`src/lib/live-keys.ts`): **←** / **→** score, **⌫** takes the last point
+  back, a letter says how it was won, a jersey number says who, and
+  **# + ! - /** grade the serve or the reception.
 
 Mac touches: a menu bar in the app's language — **⌘1–⌘5** for the sections in the
-sidebar's order, **⌘,** for Settings, **⌘N** for a live match, **⇧⌘N** to enter a
+sidebar's order, **⌘K** to search, **⌘,** for Settings, **⌘N** for a live match, **⇧⌘N** to enter a
 match, **⌥⌘N** for a new player, **⌘[** or **Esc** to go back — the window
 remembers its size and place, YouTube links open in the default browser, and
 long-press works with a held click. The icon (`desktop/build/icon.png`) is drawn

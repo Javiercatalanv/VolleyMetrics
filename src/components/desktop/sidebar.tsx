@@ -5,51 +5,68 @@ import {
   Home,
   Pencil,
   PlaySquare,
-  Plus,
   Radio,
   Settings,
   Users,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { Text } from '@/components/ui/text';
-import { SidebarWidth } from '@/constants/layout';
-import { IconSize, Radius, Spacing } from '@/constants/theme';
+import { DIALOG_WIDTH } from '@/constants/layout';
 import { useColors } from '@/hooks/use-theme';
+import { useLiveGuard } from '@/hooks/use-live-guard';
 import { useTranslation } from '@/i18n';
 import type { TranslationKey } from '@/i18n/translations';
+import { menuShortcut } from '@/lib/desktop-keys';
 import { currentScore, currentSetIndex } from '@/lib/live';
 import { useLiveStore } from '@/store/useLiveStore';
 import { useActiveCategory, useTeamStore } from '@/store/useTeamStore';
 
-const NAV: { href: Href; label: TranslationKey; icon: LucideIcon; match: (path: string) => boolean }[] = [
-  { href: '/', label: 'tab.home', icon: Home, match: (p) => p === '/' },
-  { href: '/matches', label: 'tab.matches', icon: ClipboardList, match: (p) => p.startsWith('/match') },
-  { href: '/team', label: 'tab.team', icon: Users, match: (p) => p === '/team' || p.startsWith('/player') },
-  { href: '/stats', label: 'tab.stats', icon: BarChart3, match: (p) => p === '/stats' },
-  { href: '/videos', label: 'tab.videos', icon: PlaySquare, match: (p) => p === '/videos' },
+import { Select, T } from './ui';
+
+const NAV: { href: Href; label: TranslationKey; icon: LucideIcon; key: string; match: (path: string) => boolean }[] = [
+  { href: '/', label: 'tab.home', icon: Home, key: '1', match: (p) => p === '/' },
+  { href: '/matches', label: 'tab.matches', icon: ClipboardList, key: '2', match: (p) => p.startsWith('/match') },
+  { href: '/team', label: 'tab.team', icon: Users, key: '3', match: (p) => p === '/team' || p.startsWith('/player') },
+  { href: '/stats', label: 'tab.stats', icon: BarChart3, key: '4', match: (p) => p === '/stats' },
+  { href: '/videos', label: 'tab.videos', icon: PlaySquare, key: '5', match: (p) => p === '/videos' },
 ];
 
+/** Below this window width the sidebar keeps only its icons, and the page gets the room. */
+const RAIL_BELOW = 1000;
+const NEW_SQUAD = 'new';
+
 /**
- * The desktop app's frame: always there, whatever page is open. It holds what
- * the phone spreads across the dock and the top of each tab — where to go, which
- * squad, and the match in progress — so the pages can be all content.
+ * The desktop app's frame, there whatever page is open: which squad, where to
+ * go, and the match being scored — or the button that starts one, in the same
+ * place. While scoring it shrinks to icons.
  */
 export function Sidebar() {
   const router = useRouter();
   const pathname = usePathname();
   const colors = useColors();
+  const { width } = useWindowDimensions();
   const { t } = useTranslation();
 
   const categories = useTeamStore((s) => s.categories);
   const setActiveCategory = useTeamStore((s) => s.setActiveCategory);
   const active = useActiveCategory();
 
+  // A form is a dialog over a page: the sidebar goes on showing the page.
+  const [page, setPage] = useState(pathname);
+  if (page !== pathname && !DIALOG_WIDTH[pathname.slice(1)]) setPage(pathname);
+  const scoring = page === '/match/live';
+  const rail = scoring || width < RAIL_BELOW;
+
   return (
-    <View style={[styles.sidebar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <View style={styles.brand}>
+    <View
+      style={[
+        styles.sidebar,
+        rail && styles.rail,
+        { backgroundColor: colors.sidebar, borderColor: colors.sidebarAlt },
+      ]}>
+      <View style={[styles.brand, rail && styles.brandRail]}>
         <View style={[styles.logo, { backgroundColor: colors.primary }]}>
           <Image
             source={require('@/assets/images/ball-mark.png')}
@@ -58,52 +75,105 @@ export function Sidebar() {
             accessibilityIgnoresInvertColors
           />
         </View>
-        <Text variant="heading" accessibilityRole="header">
-          VolleyMetrics
-        </Text>
+        {rail ? null : (
+          <T size={20} weight="display" tint={colors.onSidebar}>
+            VolleyMetrics
+          </T>
+        )}
       </View>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        <View accessibilityRole="menu" style={styles.group}>
-          {NAV.map((item) => (
-            <NavItem
+      {rail ? null : (
+        <View style={styles.squad}>
+          <View style={styles.squadLabel}>
+            <T size={12} tint={colors.onSidebarMuted}>
+              {t('desktop.squad')}
+            </T>
+            {active ? (
+              <SideIcon
+                icon={Pencil}
+                size={13}
+                label={`${t('categories.edit')}: ${active.name}`}
+                onPress={() => router.push({ pathname: '/category/edit', params: { id: active.id } })}
+              />
+            ) : null}
+          </View>
+          <Select
+            label={t('desktop.squad')}
+            tone="sidebar"
+            width="100%"
+            height={36}
+            value={active?.id ?? ''}
+            onChange={(id) => (id === NEW_SQUAD ? router.push('/category/edit') : setActiveCategory(id))}
+            options={[
+              ...categories.map((c) => ({ value: c.id, label: c.name })),
+              { value: NEW_SQUAD, label: `${t('categories.new')}…` },
+            ]}
+          />
+        </View>
+      )}
+
+      <View accessibilityRole="menu" style={styles.nav}>
+        {NAV.map((item) => {
+          const selected = item.match(page);
+          const label = t(item.label);
+          const keys = menuShortcut(item.key);
+          return (
+            <Pressable
               key={item.label}
-              icon={item.icon}
-              label={t(item.label)}
-              selected={item.match(pathname)}
+              accessibilityRole="menuitem"
+              accessibilityLabel={label}
+              accessibilityState={{ selected }}
               onPress={() => router.navigate(item.href)}
-            />
-          ))}
-        </View>
+              {...(rail ? { title: label } : {})}
+              style={({ hovered }) => [
+                styles.item,
+                rail && styles.itemRail,
+                selected
+                  ? { backgroundColor: colors.primary }
+                  : hovered && { backgroundColor: colors.sidebarAlt },
+              ]}>
+              <item.icon
+                size={rail ? 18 : 17}
+                color={selected ? colors.onPrimary : colors.onSidebarMuted}
+                strokeWidth={2}
+              />
+              {rail ? null : (
+                <>
+                  <T
+                    size={14}
+                    weight={selected ? 'semibold' : 'medium'}
+                    tint={selected ? colors.onPrimary : colors.onSidebarMuted}
+                    numberOfLines={1}
+                    style={styles.flex}>
+                    {label}
+                  </T>
+                  {keys ? (
+                    <T size={12} tint={selected ? colors.onBoardMuted : colors.onSidebarMuted}>
+                      {keys}
+                    </T>
+                  ) : null}
+                </>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
 
-        <View style={styles.group}>
-          <Text variant="caption" color="textMuted" uppercase style={styles.groupLabel}>
-            {t('categories.title')}
-          </Text>
-          {categories.map((category) => (
-            <NavItem
-              key={category.id}
-              label={category.name}
-              selected={category.id === active?.id}
-              swatch
-              onPress={() => setActiveCategory(category.id)}
-              trailing={{
-                icon: Pencil,
-                label: t('categories.edit'),
-                onPress: () => router.push({ pathname: '/category/edit', params: { id: category.id } }),
-              }}
-            />
-          ))}
-          <NavItem icon={Plus} label={t('categories.new')} muted onPress={() => router.push('/category/edit')} />
-        </View>
-      </ScrollView>
+      <View style={styles.flex} />
 
-      <View style={styles.footer}>
-        <LiveCard />
-        <NavItem
+      {scoring ? null : <LiveAction rail={rail} />}
+
+      <View style={[styles.footer, rail && styles.footerRail]}>
+        {rail ? null : (
+          <T size={12} tint={colors.onSidebarMuted} numberOfLines={1} style={styles.flex}>
+            {t('desktop.credit')}
+          </T>
+        )}
+        <SideIcon
           icon={Settings}
+          size={17}
           label={t('common.settings')}
-          selected={pathname === '/settings'}
+          selected={page === '/settings'}
           onPress={() => router.navigate('/settings')}
         />
       </View>
@@ -111,161 +181,134 @@ export function Sidebar() {
   );
 }
 
-/** The match being scored, from any category: one click back into it. */
-function LiveCard() {
+/** Starts a live match, or — once one is being scored, in any squad — goes back into it. */
+function LiveAction({ rail }: { rail: boolean }) {
   const router = useRouter();
   const colors = useColors();
   const { t } = useTranslation();
+  const guardLive = useLiveGuard();
   const live = useLiveStore((s) => s.live);
   const setActiveCategory = useTeamStore((s) => s.setActiveCategory);
-  if (!live) return null;
+
+  if (!live) {
+    const keys = menuShortcut('N');
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('live.new')}
+        onPress={() => guardLive(() => router.push('/match/live-setup'))}
+        {...(rail ? { title: t('live.new') } : {})}
+        style={({ hovered }) => [
+          styles.start,
+          rail && styles.itemRail,
+          { backgroundColor: colors.primary },
+          hovered && styles.hovered,
+        ]}>
+        <Radio size={17} color={colors.onPrimary} />
+        {rail ? null : (
+          <>
+            <T size={14} weight="semibold" tint={colors.onPrimary} style={styles.flex}>
+              {t('live.new')}
+            </T>
+            {keys ? (
+              <T size={12} tint={colors.onBoardMuted}>
+                {keys}
+              </T>
+            ) : null}
+          </>
+        )}
+      </Pressable>
+    );
+  }
 
   const score = currentScore(live);
-  const set = currentSetIndex(live) + 1;
-
+  const set = t('live.setN', { n: currentSetIndex(live) + 1 });
+  const rival = `${t('common.vs')} ${live.opponent}`;
+  const label = `${t('live.inProgress')}: ${rival}, ${set}, ${score.us}-${score.them}. ${t('live.resume')}`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t('live.inProgress')}: ${t('common.vs')} ${live.opponent}, ${t('live.setN', { n: set })}, ${score.us}-${score.them}. ${t('live.resume')}`}
+      accessibilityLabel={label}
       onPress={() => {
         if (live.categoryId) setActiveCategory(live.categoryId);
         router.navigate('/match/live');
       }}
-      style={({ hovered, pressed }) => [
-        styles.live,
+      {...(rail ? { title: label } : {})}
+      style={({ hovered }) => [
+        rail ? [styles.start, styles.itemRail] : styles.live,
         { backgroundColor: colors.primary },
-        (hovered || pressed) && styles.liveHover,
+        hovered && styles.hovered,
       ]}>
-      <View style={styles.liveTop}>
-        <Radio size={IconSize.sm} color={colors.onPrimary} strokeWidth={2.5} />
-        <Text variant="caption" uppercase style={{ color: colors.onPrimary }}>
-          {t('live.inProgress')}
-        </Text>
-      </View>
-      <View style={styles.liveBottom}>
-        <Text variant="subheading" numberOfLines={1} style={[styles.flex, { color: colors.onPrimary }]}>
-          {t('common.vs')} {live.opponent}
-        </Text>
-        <Text variant="heading" style={{ color: colors.onPrimary, fontVariant: ['tabular-nums'] }}>
-          {score.us}–{score.them}
-        </Text>
-      </View>
+      {rail ? (
+        <Radio size={18} color={colors.onPrimary} />
+      ) : (
+        <>
+          <View style={styles.liveTop}>
+            <Radio size={14} color={colors.onPrimary} strokeWidth={2.5} />
+            <T size={12} weight="semibold" tint={colors.onPrimary} numberOfLines={1}>
+              {t('live.inProgress')} · {set}
+            </T>
+          </View>
+          <View style={styles.liveBottom}>
+            <T weight="semibold" tint={colors.onPrimary} numberOfLines={1} style={styles.flex}>
+              {rival}
+            </T>
+            <T size={24} weight="display" tint={colors.onPrimary}>
+              {score.us}–{score.them}
+            </T>
+          </View>
+        </>
+      )}
     </Pressable>
   );
 }
 
-function NavItem({
+function SideIcon({
   icon: Icon,
+  size,
   label,
   selected,
-  muted,
-  swatch,
-  trailing,
   onPress,
 }: {
-  icon?: LucideIcon;
+  icon: LucideIcon;
+  size: number;
   label: string;
   selected?: boolean;
-  muted?: boolean;
-  /** A coloured dot instead of an icon, for a squad. */
-  swatch?: boolean;
-  /** A small action shown on hover, like renaming a squad. */
-  trailing?: { icon: LucideIcon; label: string; onPress: () => void };
   onPress: () => void;
 }) {
   const colors = useColors();
-  const [hovered, setHovered] = useState(false);
-  const fg = selected ? colors.primaryTint : muted ? colors.textMuted : colors.textSecondary;
-  const hover = { onHoverIn: () => setHovered(true), onHoverOut: () => setHovered(false) };
-
   return (
-    // The trailing action sits beside the item's button, not inside it: a button can't hold buttons.
-    <View
-      style={[
-        styles.itemWrap,
-        selected ? { backgroundColor: colors.primarySoft } : hovered && { backgroundColor: colors.surfaceAlt },
-      ]}>
-      <Pressable
-        {...hover}
-        accessibilityRole="menuitem"
-        accessibilityLabel={label}
-        accessibilityState={{ selected }}
-        onPress={onPress}
-        style={styles.item}>
-        {swatch ? (
-          <View style={styles.iconBox}>
-            <View style={[styles.swatch, { backgroundColor: selected ? colors.primary : colors.borderStrong }]} />
-          </View>
-        ) : Icon ? (
-          <View style={styles.iconBox}>
-            <Icon size={IconSize.md} color={fg} strokeWidth={selected ? 2.4 : 2} />
-          </View>
-        ) : null}
-        <Text
-          variant={selected ? 'bodyStrong' : 'body'}
-          numberOfLines={1}
-          style={[styles.flex, { color: selected ? colors.primaryTint : muted ? colors.textMuted : colors.text }]}>
-          {label}
-        </Text>
-      </Pressable>
-      {trailing ? (
-        <Pressable
-          {...hover}
-          accessibilityRole="button"
-          accessibilityLabel={`${trailing.label}: ${label}`}
-          onPress={trailing.onPress}
-          style={({ hovered: over }) => [
-            styles.trailing,
-            over && { backgroundColor: colors.surfaceSunken },
-            !hovered && styles.hidden,
-          ]}>
-          <trailing.icon size={IconSize.sm} color={colors.textSecondary} />
-        </Pressable>
-      ) : null}
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      {...{ title: label }}
+      style={({ hovered }) => [styles.sideIcon, (hovered || selected) && { backgroundColor: colors.sidebarAlt }]}>
+      <Icon size={size} color={selected ? colors.onSidebar : colors.onSidebarMuted} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  sidebar: { width: SidebarWidth, borderRightWidth: StyleSheet.hairlineWidth },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.lg,
-  },
-  logo: { width: 32, height: 32, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
-  logoMark: { width: 22, height: 22 },
-  scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: Spacing.sm, gap: Spacing.xl, paddingBottom: Spacing.lg },
-  group: { gap: 2 },
-  groupLabel: { paddingHorizontal: Spacing.md, marginBottom: Spacing.xs, letterSpacing: 1 },
-  itemWrap: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.sm },
-  item: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    minHeight: 36,
-    paddingHorizontal: Spacing.md,
-  },
-  hidden: { opacity: 0 },
-  iconBox: { width: IconSize.md, alignItems: 'center' },
-  swatch: { width: 10, height: 10, borderRadius: 5 },
-  trailing: {
-    width: 26,
-    height: 26,
-    marginRight: Spacing.xs,
-    borderRadius: Radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  flex: { flex: 1 },
-  footer: { padding: Spacing.sm, gap: Spacing.sm },
-  live: { borderRadius: Radius.md, padding: Spacing.md, gap: Spacing.xs },
-  liveHover: { opacity: 0.9 },
-  liveTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  liveBottom: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  flex: { flex: 1, minWidth: 0 },
+  sidebar: { width: 216, paddingHorizontal: 12, paddingTop: 16, paddingBottom: 12, gap: 20, borderRightWidth: 1 },
+  rail: { width: 56, paddingHorizontal: 9, paddingTop: 12, gap: 16 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
+  brandRail: { paddingHorizontal: 0, justifyContent: 'center' },
+  logo: { width: 28, height: 28, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  logoMark: { width: 20, height: 20 },
+  squad: { gap: 4 },
+  squadLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 4 },
+  nav: { gap: 2 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 34, paddingHorizontal: 10, borderRadius: 6 },
+  itemRail: { height: 36, paddingHorizontal: 0, justifyContent: 'center' },
+  start: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40, paddingHorizontal: 12, borderRadius: 8 },
+  live: { borderRadius: 8, padding: 12, gap: 6 },
+  liveTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  liveBottom: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hovered: { opacity: 0.88 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
+  footerRail: { paddingLeft: 0, justifyContent: 'center' },
+  sideIcon: { width: 26, height: 26, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
 });

@@ -3,6 +3,7 @@ import { ClipboardList, ExternalLink, Pencil, Share2 } from 'lucide-react-native
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { DesktopMatches } from '@/components/desktop/matches';
 import { Jersey } from '@/components/jersey';
 import { LostPointSources } from '@/components/lost-point-sources';
 import { PointSources } from '@/components/point-sources';
@@ -17,7 +18,7 @@ import { ChoiceChips } from '@/components/ui/fields';
 import { Screen } from '@/components/ui/screen';
 import { Card, Divider, SectionHeader } from '@/components/ui/surfaces';
 import { Text } from '@/components/ui/text';
-import { useWideLayout } from '@/constants/layout';
+import { useDesktop, useWideLayout } from '@/constants/layout';
 import { Spacing } from '@/constants/theme';
 import { useRallyLog } from '@/hooks/use-rally-log';
 import { useColors } from '@/hooks/use-theme';
@@ -47,6 +48,20 @@ import { positionLabels } from '@/lib/positions';
 import { useTeamStore } from '@/store/useTeamStore';
 
 export default function MatchDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  // On a computer a match opens beside the list, wherever its link came from.
+  if (useDesktop()) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <DesktopMatches matchId={id} />
+      </>
+    );
+  }
+  return <PhoneMatchDetail />;
+}
+
+function PhoneMatchDetail() {
   const router = useRouter();
   const colors = useColors();
   const wide = useWideLayout();

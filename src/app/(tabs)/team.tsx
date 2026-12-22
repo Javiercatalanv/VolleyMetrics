@@ -1,19 +1,16 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Plus, UserPlus, Users } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PlayerTable } from '@/components/desktop/player-table';
-import { SearchBox } from '@/components/desktop/search-box';
+import { DesktopTeam } from '@/components/desktop/team';
 import { PlayerRow } from '@/components/player-row';
 import { ScreenHeader } from '@/components/screen-header';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { TextField } from '@/components/ui/fields';
 import { Text } from '@/components/ui/text';
 import { Fab } from '@/components/ui/fab';
-import { Screen } from '@/components/ui/screen';
 import { useSingleOpenRow } from '@/components/ui/swipe-to-delete';
 import { useToast } from '@/components/ui/toast';
 import { MaxContentWidth, useDesktop, useDockInset, useSidePadding } from '@/constants/layout';
@@ -32,13 +29,17 @@ import {
 import type { Player } from '@/types';
 
 export default function TeamScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  return useDesktop() ? <DesktopTeam playerId={id} /> : <PhoneTeam />;
+}
+
+function PhoneTeam() {
   const router = useRouter();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const side = useSidePadding();
   const { t } = useTranslation();
   const dockInset = useDockInset();
-  const desktop = useDesktop();
   const toast = useToast();
 
   const category = useActiveCategory();
@@ -118,39 +119,6 @@ export default function TeamScreen() {
   ]
     .filter(Boolean)
     .join(' · ');
-
-  if (desktop) {
-    return (
-      <Screen edges={{ top: true, bottom: false }} wide>
-        <ScreenHeader
-          title={t('team.title')}
-          subtitle={subtitle}
-          action={
-            <Button label={t('team.new')} icon={UserPlus} onPress={() => router.push('/player/edit')} />
-          }
-        />
-        {players.length === 0 ? (
-          <EmptyState icon={Users} title={t('team.empty')} body={t('team.emptyBody')} />
-        ) : (
-          <>
-            <View style={styles.toolbar}>
-              <SearchBox value={query} onChange={setQuery} placeholder={t('team.searchPlaceholder')} />
-            </View>
-            <PlayerTable
-              players={visible}
-              aggregates={aggregates}
-              onDelete={deletePlayer}
-              empty={
-                <Text variant="body" color="textMuted">
-                  {t('team.noResults')}
-                </Text>
-              }
-            />
-          </>
-        )}
-      </Screen>
-    );
-  }
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>

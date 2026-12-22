@@ -1,42 +1,35 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { FileText, Image as ImageIcon, Share2, UserX } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { MatchShareCard, SHARE_CARD_WIDTH } from '@/components/match-share-card';
+import { DesktopShareMatch } from '@/components/desktop/forms/share';
+import { MatchShareCard } from '@/components/match-share-card';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { Screen } from '@/components/ui/screen';
 import { Card, SectionHeader } from '@/components/ui/surfaces';
-import { useToast } from '@/components/ui/toast';
+import { useDesktop } from '@/constants/layout';
 import { Colors, Spacing } from '@/constants/theme';
+import { useShareMatch } from '@/hooks/forms/use-share-match';
 import { useTranslation } from '@/i18n';
-import { shareAs, shareClubFile } from '@/lib/backup';
-import { captureView, printPdf } from '@/lib/capture';
-import { matchFileName, matchReport, reportHtml } from '@/lib/report';
-import { matchBundle } from '@/lib/transfer';
-import { loadRallyLog } from '@/store/rally-logs';
+import { matchReport, type MatchReport } from '@/lib/report';
 import { useTeamStore } from '@/store/useTeamStore';
-
-type Busy = 'image' | 'pdf' | 'file' | null;
+import type { Match, Player } from '@/types';
 
 /**
  * A finished match, shared so anyone can read it: as an image or a PDF for
  * people, or as the app's own file for another coach to import.
  */
 export default function ShareMatchScreen() {
-  const toast = useToast();
-  const { t, locale, formatDate } = useTranslation();
+  const { t } = useTranslation();
+  const desktop = useDesktop();
 
   const { id } = useLocalSearchParams<{ id: string }>();
   const match = useTeamStore((s) => s.matches.find((m) => m.id === id));
   const players = useTeamStore((s) => s.players);
-  const category = useTeamStore((s) => s.categories.find((c) => c.id === match?.categoryId));
   const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const report = useMemo(() => (match ? matchReport(match, playerById) : null), [match, playerById]);
-
-  const cardRef = useRef<View>(null);
-  const [busy, setBusy] = useState<Busy>(null);
 
   if (!match || !report) {
     return (
@@ -46,41 +39,21 @@ export default function ShareMatchScreen() {
     );
   }
 
-  const teamName = category?.name ?? t('matches.us');
-  // One readable name for all three: "Sub18 vs Club Deportivo Sur (2026-09-20)".
-  const name = matchFileName(teamName, match);
+  const Share = desktop ? DesktopShareMatch : PhoneShareMatch;
+  return <Share match={match} report={report} playerById={playerById} />;
+}
 
-  const run = async (what: Exclude<Busy, null>, task: () => Promise<boolean>) => {
-    if (busy) return;
-    setBusy(what);
-    try {
-      if (!(await task())) toast({ message: t('share.error') });
-    } catch {
-      toast({ message: t('share.error') });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const shareImage = () =>
-    run('image', async () => {
-      // Three times the card's size: crisp on any phone that receives it.
-      const uri = await captureView(cardRef, SHARE_CARD_WIDTH * 3);
-      return shareAs(uri, name, 'png');
-    });
-
-  const sharePdf = () =>
-    run('pdf', async () => {
-      const html = reportHtml(match, report, { t, locale, formatDate, teamName, playerById });
-      const uri = await printPdf(html);
-      return uri ? shareAs(uri, name, 'pdf') : true;
-    });
-
-  const shareFile = () =>
-    run('file', async () => {
-      const bundle = matchBundle(useTeamStore.getState(), match.id, await loadRallyLog(match.id));
-      return bundle ? shareClubFile(bundle, `${name}.json`) : false;
-    });
+function PhoneShareMatch({
+  match,
+  report,
+  playerById,
+}: {
+  match: Match;
+  report: MatchReport;
+  playerById: Map<string, Player>;
+}) {
+  const { t } = useTranslation();
+  const { cardRef, busy, teamName, shareImage, sharePdf, shareFile } = useShareMatch(match, report, playerById);
 
   return (
     <>

@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { BarList, type BarDatum } from '@/components/charts/bar-list';
 import { TrendLine, type TrendPoint } from '@/components/charts/trend-line';
+import { DesktopStats } from '@/components/desktop/stats';
 import { FormStrip } from '@/components/form-strip';
 import { HeadToHead } from '@/components/head-to-head';
 import { Jersey } from '@/components/jersey';
@@ -58,9 +59,12 @@ const METRIC_LABEL: Record<Metric, TranslationKey> = {
 };
 
 export default function StatsScreen() {
+  return useDesktop() ? <DesktopStats /> : <PhoneStats />;
+}
+
+function PhoneStats() {
   const { t, locale } = useTranslation();
   const dockInset = useDockInset();
-  const desktop = useDesktop();
 
   const category = useActiveCategory();
   const matches = useCategoryMatches();
@@ -138,7 +142,7 @@ export default function StatsScreen() {
 
   if (!hasData) {
     return (
-      <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset} wide={desktop}>
+      <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset}>
         <ScreenHeader title={t('stats.title')} subtitle={category?.name} />
         <EmptyState icon={BarChart3} title={t('stats.empty')} body={t('stats.emptyBody')} />
       </Screen>
@@ -172,24 +176,21 @@ export default function StatsScreen() {
     </>
   );
 
-  // Six to a row on a computer; on a phone, as many as fit.
-  const tile = desktop ? styles.desktopTile : undefined;
   const totalsSection = (
     <View style={styles.section}>
       <SectionHeader title={t('stats.teamTotals')} />
       <View style={styles.tiles}>
-        <StatTile style={tile} label={t('stat.points')} value={String(points(totals))} />
-        <StatTile style={tile} label={t('stat.kills')} value={String(totals.kills)} />
-        <StatTile style={tile} label={t('stat.tips')} value={String(totals.tips)} />
-        <StatTile style={tile} label={t('stat.blockOuts')} value={String(totals.blockOuts)} />
-        <StatTile style={tile} label={t('stat.aces')} value={String(totals.aces)} />
-        <StatTile style={tile} label={t('stat.blocks')} value={String(totals.blocks)} />
-        <StatTile style={tile} label={t('stat.digs')} value={String(totals.digs)} />
-        <StatTile style={tile} label={t('stat.assists')} value={String(totals.assists)} />
-        <StatTile style={tile} label={t('stat.hittingPct')} value={formatEfficiency(hittingPct(totals))} />
-        <StatTile style={tile} label={t('stat.receptionPct')} value={formatEfficiency(receptionPct(totals))} />
+        <StatTile label={t('stat.points')} value={String(points(totals))} />
+        <StatTile label={t('stat.kills')} value={String(totals.kills)} />
+        <StatTile label={t('stat.tips')} value={String(totals.tips)} />
+        <StatTile label={t('stat.blockOuts')} value={String(totals.blockOuts)} />
+        <StatTile label={t('stat.aces')} value={String(totals.aces)} />
+        <StatTile label={t('stat.blocks')} value={String(totals.blocks)} />
+        <StatTile label={t('stat.digs')} value={String(totals.digs)} />
+        <StatTile label={t('stat.assists')} value={String(totals.assists)} />
+        <StatTile label={t('stat.hittingPct')} value={formatEfficiency(hittingPct(totals))} />
+        <StatTile label={t('stat.receptionPct')} value={formatEfficiency(receptionPct(totals))} />
         <StatTile
-          style={tile}
           label={t('stat.errors')}
           value={String(totalErrors(totals))}
           valueColor="loss"
@@ -249,25 +250,6 @@ export default function StatsScreen() {
     </View>
   );
 
-  if (desktop) {
-    // The numbers across the top, then the season's shape on the left and where
-    // the points came from on the right.
-    return (
-      <Screen edges={{ top: true, bottom: false }} wide>
-        {header}
-        {playerFilter}
-        {totalsSection}
-        <View style={styles.dashboard}>
-          <View style={styles.main}>
-            {trendSection}
-            {leaderboardSection}
-          </View>
-          {teamSections ? <View style={styles.side}>{teamSections}</View> : null}
-        </View>
-      </Screen>
-    );
-  }
-
   return (
     <Screen edges={{ top: true, bottom: false }} bottomInset={dockInset}>
       {header}
@@ -284,8 +266,4 @@ const styles = StyleSheet.create({
   section: { marginTop: Spacing.xl },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   leaderboard: { marginTop: Spacing.sm },
-  desktopTile: { flexGrow: 0, flexBasis: '15.8%' },
-  dashboard: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xl },
-  main: { flex: 3, minWidth: 0 },
-  side: { flex: 2, minWidth: 0 },
 });

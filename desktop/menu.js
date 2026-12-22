@@ -31,6 +31,7 @@ const LABELS = {
     team: 'Equipo',
     stats: 'Estadísticas',
     videos: 'Videos',
+    search: 'Buscar…',
     back: 'Atrás',
     reload: 'Recargar',
     devTools: 'Herramientas de desarrollo',
@@ -71,6 +72,7 @@ const LABELS = {
     team: 'Team',
     stats: 'Statistics',
     videos: 'Videos',
+    search: 'Search…',
     back: 'Back',
     reload: 'Reload',
     devTools: 'Developer Tools',
@@ -165,6 +167,7 @@ function buildMenu({ language, send, about, dev, platform }) {
         go(l.stats, '/stats', 'CmdOrCtrl+4'),
         go(l.videos, '/videos', 'CmdOrCtrl+5'),
         { type: 'separator' },
+        { label: l.search, accelerator: 'CmdOrCtrl+K', click: () => send('search') },
         // Each platform's own "back": ⌘[ on the Mac, Alt+← on Windows.
         { label: l.back, accelerator: mac ? 'Cmd+[' : 'Alt+Left', click: () => send('back') },
         { type: 'separator' },
