@@ -14,8 +14,14 @@ export async function captureView(ref: RefObject<View | null>, width: number) {
   if (!element) throw new Error('Nothing to capture');
   element.scrollIntoView({ block: 'nearest' });
   const rect = element.getBoundingClientRect();
-  const inView =
+  // Whole on screen: inside the window, and inside every box that scrolls or clips it.
+  let inView =
     rect.top >= 0 && rect.left >= 0 && rect.bottom <= window.innerHeight && rect.right <= window.innerWidth;
+  for (let box = element.parentElement; box && inView; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY === 'visible') continue;
+    const clip = box.getBoundingClientRect();
+    inView = rect.top >= clip.top && rect.bottom <= clip.bottom;
+  }
 
   // On the Mac, the window's own pixels: exactly what is on screen. Only good
   // enough when the screen is at least as sharp as asked.

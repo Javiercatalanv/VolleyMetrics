@@ -1,39 +1,38 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarPlus, ClipboardList, Plus, Radio } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MatchTable, NewMatchButtons } from '@/components/desktop/match-table';
-import { SearchBox } from '@/components/desktop/search-box';
+import { DesktopMatches } from '@/components/desktop/matches';
 import { LiveBanner } from '@/components/live-banner';
 import { MatchRow } from '@/components/match-row';
 import { ScreenHeader } from '@/components/screen-header';
 import { ActionSheet } from '@/components/ui/action-sheet';
 import { EmptyState } from '@/components/ui/feedback';
 import { Fab } from '@/components/ui/fab';
-import { SegmentedControl } from '@/components/ui/fields';
-import { Screen } from '@/components/ui/screen';
 import { useSingleOpenRow } from '@/components/ui/swipe-to-delete';
-import { Text } from '@/components/ui/text';
 import { useToast } from '@/components/ui/toast';
 import { MaxContentWidth, useDesktop, useDockInset, useSidePadding } from '@/constants/layout';
 import { Spacing } from '@/constants/theme';
 import { useLiveGuard } from '@/hooks/use-live-guard';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
-import { matchResult } from '@/lib/stats';
 import { useActiveCategory, useCategoryMatches, useTeamStore } from '@/store/useTeamStore';
 import type { Match } from '@/types';
 
 export default function MatchesScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  return useDesktop() ? <DesktopMatches matchId={id} /> : <PhoneMatches />;
+}
+
+function PhoneMatches() {
   const router = useRouter();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const side = useSidePadding();
   const { t } = useTranslation();
   const dockInset = useDockInset();
-  const desktop = useDesktop();
 
   const toast = useToast();
   const guardLive = useLiveGuard();
@@ -43,20 +42,6 @@ export default function MatchesScreen() {
   const removeMatch = useTeamStore((s) => s.removeMatch);
   const restoreMatch = useTeamStore((s) => s.restoreMatch);
   const [chooserOpen, setChooserOpen] = useState(false);
-
-  // Desktop only: narrow the table by name and by result.
-  const [query, setQuery] = useState('');
-  const [result, setResult] = useState<'all' | 'win' | 'loss'>('all');
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    return matches.filter(
-      (m) =>
-        (result === 'all' || matchResult(m) === result) &&
-        (needle === '' ||
-          m.opponent.toLocaleLowerCase().includes(needle) ||
-          (m.competition ?? '').toLocaleLowerCase().includes(needle)),
-    );
-  }, [matches, query, result]);
 
   // Only one card sits swiped open at a time.
   const { onSwipeOpen, forget: forgetOpenRow } = useSingleOpenRow();
@@ -95,45 +80,6 @@ export default function MatchesScreen() {
   ]
     .filter(Boolean)
     .join(' · ');
-
-  if (desktop) {
-    return (
-      <Screen edges={{ top: true, bottom: false }} wide>
-        <ScreenHeader title={t('matches.title')} subtitle={subtitle} action={<NewMatchButtons />} />
-        <LiveBanner />
-        {matches.length === 0 ? (
-          <EmptyState icon={ClipboardList} title={t('matches.empty')} body={t('matches.emptyBody')} />
-        ) : (
-          <>
-            <View style={styles.toolbar}>
-              <SearchBox value={query} onChange={setQuery} placeholder={t('desktop.searchMatches')} />
-              <View style={styles.filter}>
-                <SegmentedControl
-                  accessibilityLabel={t('desktop.result')}
-                  value={result}
-                  onChange={setResult}
-                  options={[
-                    { value: 'all', label: t('common.all') },
-                    { value: 'win', label: t('matches.win') },
-                    { value: 'loss', label: t('matches.loss') },
-                  ]}
-                />
-              </View>
-            </View>
-            <MatchTable
-              matches={filtered}
-              onDelete={deleteMatch}
-              empty={
-                <Text variant="body" color="textMuted">
-                  {t('desktop.noMatchesFound')}
-                </Text>
-              }
-            />
-          </>
-        )}
-      </Screen>
-    );
-  }
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -197,14 +143,6 @@ export default function MatchesScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  filter: { width: 320 },
   content: {
     width: '100%',
     maxWidth: MaxContentWidth,

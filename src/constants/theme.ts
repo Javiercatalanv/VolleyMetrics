@@ -50,6 +50,32 @@ export const Colors = {
     cardYellowEdge: '#A16207',
     cardRed: '#DC2626',
 
+    /** The desktop sidebar: ink in both themes, so it frames every page alike. */
+    sidebar: '#18181B',
+    sidebarAlt: '#27272A',
+    sidebarBorder: '#3F3F46',
+    onSidebar: '#FAFAFA',
+    onSidebarMuted: '#A1A1AA',
+
+    /** The opponent's half of the desktop scoreboard; ours is `primary`. */
+    boardThem: '#27272A',
+    onBoard: '#FFFFFF',
+    onBoardMuted: '#F0EBFF',
+
+    /** A picked row, one step stronger than `primarySoft`. */
+    selected: '#EDE9FE',
+
+    /** Shares of a whole and best-of-column shading, strongest first. */
+    chart2: '#A78BFA',
+    chart3: '#C4B5FD',
+    onChart: '#18181B',
+    /** Second of a column's best, between `primary` and `selected`. */
+    shade2: '#C4B5FD',
+    onShade2: '#18181B',
+    chartNeutral: '#52525B',
+    onChartNeutral: '#FFFFFF',
+    chartRest: '#D4D4D8',
+
     scrim: 'rgba(0,0,0,0.45)',
     shadow: '#000000',
   },
@@ -90,6 +116,27 @@ export const Colors = {
     cardYellow: '#FACC15',
     cardYellowEdge: '#FACC15',
     cardRed: '#EF4444',
+
+    sidebar: '#0A0A0C',
+    sidebarAlt: '#1C1C21',
+    sidebarBorder: '#3A3A45',
+    onSidebar: '#FAFAFA',
+    onSidebarMuted: '#A1A1AA',
+
+    boardThem: '#26262C',
+    onBoard: '#FFFFFF',
+    onBoardMuted: '#F0EBFF',
+
+    selected: '#2E1A4D',
+
+    chart2: '#A78BFA',
+    chart3: '#DDD6FE',
+    onChart: '#18181B',
+    shade2: '#4C1D95',
+    onShade2: '#FFFFFF',
+    chartNeutral: '#A1A1AA',
+    onChartNeutral: '#18181B',
+    chartRest: '#3A3A45',
 
     scrim: 'rgba(0,0,0,0.65)',
     shadow: '#000000',

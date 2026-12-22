@@ -3,10 +3,12 @@ import { Radio } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
+import { DesktopLiveSetup } from '@/components/desktop/live-setup';
 import { Button } from '@/components/ui/button';
 import { Field, SegmentedControl, TextField } from '@/components/ui/fields';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
+import { useDesktop } from '@/constants/layout';
 import { Spacing } from '@/constants/theme';
 import { useLiveGuard } from '@/hooks/use-live-guard';
 import { useTranslation } from '@/i18n';
@@ -16,6 +18,10 @@ import { useActiveCategory } from '@/store/useTeamStore';
 import type { BestOf, Venue } from '@/types';
 
 export default function LiveSetupScreen() {
+  return useDesktop() ? <DesktopLiveSetup /> : <PhoneLiveSetup />;
+}
+
+function PhoneLiveSetup() {
   const router = useRouter();
   const { t } = useTranslation();
   const start = useLiveStore((s) => s.start);

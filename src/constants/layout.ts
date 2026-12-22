@@ -12,15 +12,28 @@ export const WideContentWidth = 1080;
 /** On a computer: the measure of pages beside the sidebar. */
 export const DesktopContentWidth = 1240;
 
-/** Width of the desktop sidebar. */
-export const SidebarWidth = 248;
+/**
+ * The forms, by route, and how wide each opens on a computer, where it is a
+ * dialog over the page: two columns where they have them.
+ */
+export const DIALOG_WIDTH: Record<string, number | undefined> = {
+  'match/live-setup': 920,
+  'match/rotation-setup': 920,
+  'match/substitution': 860,
+  'match/sanction': 900,
+  'match/edit': 1180,
+  'match/share': 780,
+  'player/edit': 600,
+  'player/measure': 560,
+  'category/edit': 520,
+};
 
 /** From this window width the Mac and web get the desktop layout; narrower, the phone's. */
 const DESKTOP_MIN_WIDTH = 760;
 
 /**
- * True on a computer with room for it: a sidebar instead of the dock, tables
- * instead of cards, actions in the page header instead of floating buttons.
+ * True on a computer with room for it: the pages in `components/desktop`, with a
+ * sidebar instead of the dock, lists beside their details and forms in dialogs.
  * Follows the window as it is resized.
  */
 export function useDesktop() {

@@ -1,9 +1,10 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { Plus, Trash2, Users, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
 import { StatEntry } from '@/components/stat-entry';
+import { DesktopMatchForm } from '@/components/desktop/forms/match';
 import { Button, IconButton } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { EmptyState } from '@/components/ui/feedback';
@@ -11,25 +12,14 @@ import { Field, SegmentedControl, Stepper, TextField } from '@/components/ui/fie
 import { Screen } from '@/components/ui/screen';
 import { Card, SectionHeader } from '@/components/ui/surfaces';
 import { Text } from '@/components/ui/text';
-import { useToast } from '@/components/ui/toast';
+import { useDesktop } from '@/constants/layout';
 import { IconSize, Spacing } from '@/constants/theme';
 import { useColors } from '@/hooks/use-theme';
+import { MAX_SETS, useMatchForm } from '@/hooks/forms/use-match-form';
 import { useTranslation } from '@/i18n';
 import type { TranslationKey } from '@/i18n/translations';
-import { Alert } from '@/lib/alert';
-import { todayISO } from '@/lib/format';
 import { OUR_ERRORS, THEIR_PLAY } from '@/lib/stats';
-import { useTeamStore } from '@/store/useTeamStore';
-import {
-  emptyStat,
-  type LossCause,
-  type PlayerMatchStat,
-  type SetScore,
-  type StatKey,
-  type Venue,
-} from '@/types';
-
-const MAX_SETS = 5;
+import type { LossCause, Venue } from '@/types';
 
 const CAUSE_GROUPS: { title: TranslationKey; causes: LossCause[] }[] = [
   { title: 'live.group.theirPlay', causes: THEIR_PLAY },
@@ -37,151 +27,46 @@ const CAUSE_GROUPS: { title: TranslationKey; causes: LossCause[] }[] = [
 ];
 
 export default function MatchEditScreen() {
+  return useDesktop() ? <DesktopMatchForm /> : <PhoneMatchForm />;
+}
+
+function PhoneMatchForm() {
   const router = useRouter();
   const colors = useColors();
-  const toast = useToast();
   const { t } = useTranslation();
 
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const players = useTeamStore((s) => s.players);
-  const activeCategoryId = useTeamStore((s) => s.activeCategoryId);
-  const matches = useTeamStore((s) => s.matches);
-  const addMatch = useTeamStore((s) => s.addMatch);
-  const updateMatch = useTeamStore((s) => s.updateMatch);
-  const removeMatch = useTeamStore((s) => s.removeMatch);
-  const restoreMatch = useTeamStore((s) => s.restoreMatch);
-
-  const existing = matches.find((m) => m.id === id);
-  // A match stays in its own category, even if another one is open while editing it.
-  const categoryId = existing?.categoryId ?? activeCategoryId;
-
-  // That category's active roster. Anyone who already has a line in this match
-  // stays selectable too — inactive, or since moved to another category.
-  const lineup = useMemo(
-    () =>
-      players.filter(
-        (p) =>
-          (p.active && p.categoryIds.includes(categoryId)) ||
-          existing?.stats.some((s) => s.playerId === p.id),
-      ),
-    [players, existing, categoryId],
-  );
-
-  const [opponent, setOpponent] = useState(existing?.opponent ?? '');
-  const [date, setDate] = useState(existing?.date ?? todayISO());
-  const [venue, setVenue] = useState<Venue>(existing?.venue ?? 'home');
-  const [competition, setCompetition] = useState(existing?.competition ?? '');
-  const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [opponentErrors, setOpponentErrors] = useState(existing?.opponentErrors ?? 0);
-  const [pointsLost, setPointsLost] = useState<Partial<Record<LossCause, number>>>(
-    existing?.pointsLost ?? {},
-  );
+  const {
+    existing,
+    lineup,
+    opponent,
+    setOpponent,
+    date,
+    setDate,
+    venue,
+    setVenue,
+    competition,
+    setCompetition,
+    notes,
+    setNotes,
+    sets,
+    addSet,
+    removeSet,
+    setScore,
+    opponentErrors,
+    setOpponentErrors,
+    pointsLost,
+    setCause,
+    statOf,
+    setStat,
+    playedIds,
+    togglePlayed,
+    errors,
+    save,
+    confirmDelete,
+  } = useMatchForm();
   // Tucked away unless the match already has causes: most matches typed in by hand won't.
-  const [showCauses, setShowCauses] = useState(() =>
-    Object.values(existing?.pointsLost ?? {}).some((n) => n > 0),
-  );
-  const [sets, setSets] = useState<SetScore[]>(
-    existing?.sets.length ? existing.sets : [{ us: 0, them: 0 }],
-  );
-  const [statLines, setStatLines] = useState<Record<string, PlayerMatchStat>>(() =>
-    Object.fromEntries(
-      lineup.map((p) => [
-        p.id,
-        existing?.stats.find((s) => s.playerId === p.id) ?? emptyStat(p.id),
-      ]),
-    ),
-  );
-  const [playedIds, setPlayedIds] = useState<Set<string>>(
-    () => new Set(existing?.stats.map((s) => s.playerId) ?? []),
-  );
+  const [showCauses, setShowCauses] = useState(() => Object.values(pointsLost).some((n) => n > 0));
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [errors, setErrors] = useState<{ opponent?: string; sets?: string }>({});
-
-  const setStat = (playerId: string, key: StatKey, value: number) => {
-    setStatLines((prev) => ({
-      ...prev,
-      [playerId]: { ...(prev[playerId] ?? emptyStat(playerId)), [key]: value },
-    }));
-    // Recording a number means they were on court; no need to flip a toggle too.
-    if (value > 0) setPlayedIds((prev) => new Set(prev).add(playerId));
-  };
-
-  const togglePlayed = (playerId: string, played: boolean) =>
-    setPlayedIds((prev) => {
-      const next = new Set(prev);
-      if (played) next.add(playerId);
-      else next.delete(playerId);
-      return next;
-    });
-
-  const validate = () => {
-    const next: typeof errors = {};
-
-    if (!opponent.trim()) next.opponent = t('matches.errorOpponent');
-
-    const scored = sets.filter((s) => s.us > 0 || s.them > 0);
-    if (scored.length === 0) {
-      next.sets = t('matches.errorSets');
-    } else {
-      const tieIndex = scored.findIndex((s) => s.us === s.them);
-      if (tieIndex >= 0) next.sets = t('matches.errorSetTie', { n: tieIndex + 1 });
-    }
-
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  };
-
-  const save = () => {
-    if (!validate()) return;
-
-    const scoredSets = sets.filter((s) => s.us > 0 || s.them > 0);
-    // The per-set stats of a match scored live stay only while its sets still line up with them.
-    const sameSets =
-      existing?.sets.length === scoredSets.length &&
-      existing.sets.every((s, i) => s.us === scoredSets[i].us && s.them === scoredSets[i].them);
-
-    const payload = {
-      categoryId,
-      opponent: opponent.trim(),
-      date,
-      venue,
-      competition: competition.trim() || undefined,
-      notes: notes.trim() || undefined,
-      sets: scoredSets,
-      setStats: sameSets ? existing?.setStats : undefined,
-      stats: [...playedIds].map((playerId) => statLines[playerId] ?? emptyStat(playerId)),
-      opponentErrors: opponentErrors > 0 ? opponentErrors : undefined,
-      pointsLost: Object.values(pointsLost).some((n) => n > 0)
-        ? (Object.fromEntries(
-            Object.entries(pointsLost).filter(([, n]) => n > 0),
-          ) as Partial<Record<LossCause, number>>)
-        : undefined,
-    };
-
-    if (existing) updateMatch(existing.id, payload);
-    else addMatch(payload);
-    router.back();
-  };
-
-  const confirmDelete = () => {
-    if (!existing) return;
-    Alert.alert(t('matches.deleteConfirm'), t('matches.deleteBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => {
-          removeMatch(existing.id);
-          router.dismissTo('/matches');
-          toast({
-            message: t('matches.deleted'),
-            actionLabel: t('common.undo'),
-            onAction: () => restoreMatch(existing),
-          });
-        },
-      },
-    ]);
-  };
 
   if (lineup.length === 0) {
     return (
@@ -265,7 +150,7 @@ export default function MatchEditScreen() {
                     icon={Plus}
                     tone="primary"
                     accessibilityLabel={t('matches.addSet')}
-                    onPress={() => setSets((prev) => [...prev, { us: 0, them: 0 }])}
+                    onPress={addSet}
                   />
                 ) : undefined
               }
@@ -282,7 +167,7 @@ export default function MatchEditScreen() {
                         icon={X}
                         accessibilityLabel={t('matches.removeSet', { n: index + 1 })}
                         size={IconSize.md}
-                        onPress={() => setSets((prev) => prev.filter((_, i) => i !== index))}
+                        onPress={() => removeSet(index)}
                       />
                     ) : null}
                   </View>
@@ -295,9 +180,7 @@ export default function MatchEditScreen() {
                         label={`${t('matches.set', { n: index + 1 })} — ${t('matches.us')}`}
                         value={set.us}
                         max={99}
-                        onChange={(value) =>
-                          setSets((prev) => prev.map((s, i) => (i === index ? { ...s, us: value } : s)))
-                        }
+                        onChange={(value) => setScore(index, 'us', value)}
                       />
                     </View>
                     <View style={styles.setScore}>
@@ -308,11 +191,7 @@ export default function MatchEditScreen() {
                         label={`${t('matches.set', { n: index + 1 })} — ${t('matches.them')}`}
                         value={set.them}
                         max={99}
-                        onChange={(value) =>
-                          setSets((prev) =>
-                            prev.map((s, i) => (i === index ? { ...s, them: value } : s)),
-                          )
-                        }
+                        onChange={(value) => setScore(index, 'them', value)}
                       />
                     </View>
                   </View>
@@ -364,7 +243,7 @@ export default function MatchEditScreen() {
                           label={t(`cause.${cause}`)}
                           value={pointsLost[cause] ?? 0}
                           max={99}
-                          onChange={(value) => setPointsLost((prev) => ({ ...prev, [cause]: value }))}
+                          onChange={(value) => setCause(cause, value)}
                         />
                       </View>
                     ))}
@@ -381,7 +260,7 @@ export default function MatchEditScreen() {
                 <StatEntry
                   key={player.id}
                   player={player}
-                  stat={statLines[player.id] ?? emptyStat(player.id)}
+                  stat={statOf(player.id)}
                   played={playedIds.has(player.id)}
                   expanded={expandedId === player.id}
                   onToggleExpanded={() =>

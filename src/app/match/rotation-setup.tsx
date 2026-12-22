@@ -1,119 +1,64 @@
-import { Redirect, Stack, useRouter } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
 import { X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Court } from '@/components/court';
 import { Jersey } from '@/components/jersey';
+import { DesktopRotationForm } from '@/components/desktop/forms/rotation';
 import { Button } from '@/components/ui/button';
 import { Columns } from '@/components/ui/columns';
 import { ChoiceChips, Field, MultiChoiceChips, SegmentedControl } from '@/components/ui/fields';
 import { Screen } from '@/components/ui/screen';
 import { Card, SectionHeader } from '@/components/ui/surfaces';
 import { Text } from '@/components/ui/text';
+import { useDesktop } from '@/constants/layout';
 import { Fonts, FontSize, IconSize, Radius, Spacing, TouchTarget } from '@/constants/theme';
+import { useRotationForm } from '@/hooks/forms/use-rotation-form';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
-import { currentSetIndex } from '@/lib/live';
-import {
-  emptyLineup,
-  hasAnyone,
-  rotationBaseFor,
-  rotationState,
-  servingFromPoints,
-  suggestedFirstServer,
-  type Side,
-} from '@/lib/rotation';
+import type { Side } from '@/lib/rotation';
 import { useLiveStore } from '@/store/useLiveStore';
-import { useTeamStore } from '@/store/useTeamStore';
-import type { Lineup, LiveMatch } from '@/types';
-
-/**
- * What to show first: this set's positions as they stand now if already set up;
- * otherwise the previous set's starting positions, since teams often keep them.
- * The Libero comes along the same way. `undefined` leaves them to the defaults.
- */
-const startingPoint = (
-  live: LiveMatch,
-  setIndex: number,
-): { us: Lineup<string>; them: Lineup<string>; libero?: string | null; liberoFor?: string[] } => {
-  const current = rotationBaseFor(live, setIndex);
-  if (current) {
-    const now = rotationState(live, current);
-    return { us: now.us, them: now.them, libero: current.libero ?? null, liberoFor: now.liberoFor };
-  }
-  const previous = rotationBaseFor(live, setIndex - 1);
-  return previous
-    ? { us: previous.us, them: previous.them, libero: previous.libero ?? null, liberoFor: previous.liberoFor }
-    : { us: emptyLineup<string>(), them: emptyLineup<string>() };
-};
+import type { LiveMatch } from '@/types';
 
 const NO_LIBERO = 'none';
 
 export default function RotationSetupScreen() {
-  const router = useRouter();
+  const live = useLiveStore((s) => s.live);
+  const desktop = useDesktop();
+  if (!live) return <Redirect href="/matches" />;
+  return desktop ? <DesktopRotationForm live={live} /> : <PhoneRotationForm live={live} />;
+}
+
+function PhoneRotationForm({ live }: { live: LiveMatch }) {
   const colors = useColors();
   const { t } = useTranslation();
-
-  const live = useLiveStore((s) => s.live);
-  const setRotation = useLiveStore((s) => s.setRotation);
-  const players = useTeamStore((s) => s.players);
-  const activeCategoryId = useTeamStore((s) => s.activeCategoryId);
-
-  const setIndex = live ? currentSetIndex(live) : 0;
-
-  // Once points are played, who serves is a fact, not a choice.
-  const knownServer = live ? servingFromPoints(live, setIndex) : undefined;
-  const [pickedServer, setPickedServer] = useState<Side>(
-    () => (live && suggestedFirstServer(live, setIndex)) ?? 'us',
-  );
-  const serving = knownServer ?? pickedServer;
-
-  const [us, setUs] = useState<Lineup<string>>(() =>
-    live ? startingPoint(live, setIndex).us : emptyLineup(),
-  );
-  const [them, setThem] = useState<Lineup<string>>(() =>
-    live ? startingPoint(live, setIndex).them : emptyLineup(),
-  );
-  // Untouched (undefined), they follow the line-up: the roster's Libero, on for its middle blockers.
-  const [pickedLibero, setPickedLibero] = useState<string | null | undefined>(() =>
-    live ? startingPoint(live, setIndex).libero : undefined,
-  );
-  const [pickedLiberoFor, setPickedLiberoFor] = useState<string[] | undefined>(() =>
-    live ? startingPoint(live, setIndex).liberoFor : undefined,
-  );
+  const {
+    setIndex,
+    roster,
+    playerById,
+    knownServer,
+    pickedServer,
+    setPickedServer,
+    serving,
+    lineup,
+    them,
+    setTheirs,
+    error,
+    clearError,
+    save,
+  } = useRotationForm(live);
+  const { us, setUs, inLineup, bench: benchPlayers, libero, liberoFor } = lineup;
   const [selected, setSelected] = useState<number | null>(0);
-  const [error, setError] = useState<string>();
-
-  const categoryId = live?.categoryId ?? activeCategoryId;
-  const roster = useMemo(
-    () => players.filter((p) => p.active && p.categoryIds.includes(categoryId)),
-    [players, categoryId],
-  );
-  const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
-
-  if (!live) return <Redirect href="/matches" />;
 
   const teamName = (side: Side) => (side === 'us' ? t('matches.us') : t('matches.them'));
 
-  // The Libero is never one of the six (7.3.3): anyone placed on court can't be it.
-  const inLineup = us.filter((id): id is string => id !== null);
-  const benchPlayers = roster.filter((p) => !inLineup.includes(p.id));
-  const autoLibero = benchPlayers.find((p) => p.positions[0] === 'libero')?.id ?? null;
-  const libero =
-    pickedLibero === undefined ? autoLibero : pickedLibero && !inLineup.includes(pickedLibero) ? pickedLibero : null;
-  const middles = inLineup.filter((id) => playerById.get(id)?.positions[0] === 'middle');
-  const liberoFor = (pickedLiberoFor ?? middles).filter((id) => inLineup.includes(id));
-
-  /** Puts a player in the selected position; if they stood elsewhere, the two swap. */
+  /** Puts a player in the selected position. */
   const place = (playerId: string) => {
     if (selected === null) return;
-    const next = [...us];
-    const from = next.indexOf(playerId);
-    if (from >= 0) next[from] = next[selected];
-    next[selected] = playerId;
+    const next = lineup.placed(selected, playerId);
     setUs(next);
-    setError(undefined);
+    clearError();
     // Move on to the next empty position, so a full lineup is six quick taps.
     const nextEmpty = next.findIndex((slot) => slot === null);
     setSelected(nextEmpty >= 0 ? nextEmpty : null);
@@ -121,20 +66,6 @@ export default function RotationSetupScreen() {
 
   const clear = (index: number) =>
     setUs((prev) => prev.map((slot, i) => (i === index ? null : slot)));
-
-  const save = () => {
-    const cleanThem = them.map((n) => (n && n.trim() ? n.trim() : null));
-    if (!hasAnyone(us) && !hasAnyone(cleanThem)) {
-      setError(t('rotation.errorEmpty'));
-      return;
-    }
-    if (libero && liberoFor.length === 0) {
-      setError(t('rotation.errorLiberoFor'));
-      return;
-    }
-    setRotation({ serving, us, them: cleanThem, libero: libero ?? undefined, liberoFor });
-    router.back();
-  };
 
   // On its side the phone shows our positions next to the rest of the form.
   const ours = (
@@ -243,8 +174,8 @@ export default function RotationSetupScreen() {
           accessibilityLabel={t('rotation.libero')}
           value={libero ?? NO_LIBERO}
           onChange={(value) => {
-            setPickedLibero(value === NO_LIBERO ? null : value);
-            setError(undefined);
+            lineup.setLibero(value === NO_LIBERO ? null : value);
+            clearError();
           }}
           options={[
             { value: NO_LIBERO, label: t('rotation.liberoNone') },
@@ -258,8 +189,8 @@ export default function RotationSetupScreen() {
                 accessibilityLabel={t('rotation.liberoFor')}
                 values={liberoFor}
                 onChange={(values) => {
-                  setPickedLiberoFor(values);
-                  setError(undefined);
+                  lineup.setLiberoFor(values);
+                  clearError();
                 }}
                 options={inLineup.flatMap((id) => {
                   const player = playerById.get(id);
@@ -280,11 +211,7 @@ export default function RotationSetupScreen() {
           renderSlot={(index) => (
             <TextInput
               value={them[index] ?? ''}
-              onChangeText={(value) =>
-                setThem((prev) =>
-                  prev.map((slot, i) => (i === index ? value.replace(/\D/g, '') || null : slot)),
-                )
-              }
+              onChangeText={(value) => setTheirs(index, value)}
               keyboardType="number-pad"
               maxLength={2}
               placeholder="—"

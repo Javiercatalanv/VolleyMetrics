@@ -12,8 +12,9 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
+import { DesktopLive } from '@/components/desktop/live';
 import { LostPointPanel } from '@/components/lost-point-panel';
 import { ReceptionPanel, ServePanel } from '@/components/reception-panel';
 import { ScoreTable } from '@/components/score-table';
@@ -26,13 +27,12 @@ import { ChoiceChips, SegmentedControl } from '@/components/ui/fields';
 import { Screen } from '@/components/ui/screen';
 import { Card, SectionHeader } from '@/components/ui/surfaces';
 import { Text } from '@/components/ui/text';
-import { useToast } from '@/components/ui/toast';
-import { useLandscape, useShortScreen, useWideLayout } from '@/constants/layout';
+import { useDesktop, useLandscape, useShortScreen, useWideLayout } from '@/constants/layout';
 import { Fonts, IconSize, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useGradeKeys } from '@/hooks/use-grade-keys';
+import { useLiveMatch } from '@/hooks/use-live-match';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
-import { Alert } from '@/lib/alert';
 import {
   TIMEOUTS_PER_SET,
   canScore,
@@ -57,25 +57,40 @@ import {
   rotationNow,
   setPoints,
 } from '@/lib/rotation';
-import { rallyLogOf } from '@/lib/rallies';
 import { receptionRally, serveRally } from '@/lib/reception';
 import { sanctionedOff, sanctionsOf, sendsOff } from '@/lib/sanctions';
 import { MAX_SUBSTITUTIONS, regularCount } from '@/lib/substitutions';
-import { saveRallyLog } from '@/store/rally-logs';
 import { useLiveStore } from '@/store/useLiveStore';
 import { useTeamStore } from '@/store/useTeamStore';
-import type { Player, PlayerPointKind } from '@/types';
+import type { LiveMatch, Player, PlayerPointKind } from '@/types';
+
+/** The desktop's three panes need this much; a smaller window gets the phone's layout, on its side. */
+const DESKTOP_LIVE = { width: 1100, height: 600 };
 
 export default function LiveMatchScreen() {
+  const live = useLiveStore((s) => s.live);
+  const desktop = useDesktop();
+  const { width, height } = useWindowDimensions();
+
+  // The store clears on finish/discard; redirect rather than render a null match.
+  if (!live) return <Redirect href="/matches" />;
+  if (!desktop || width < DESKTOP_LIVE.width || height < DESKTOP_LIVE.height) return <PhoneLive live={live} />;
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <DesktopLive live={live} />
+    </>
+  );
+}
+
+function PhoneLive({ live }: { live: LiveMatch }) {
   // A scoreboard that sleeps mid-rally is useless.
   useKeepAwake();
 
   const router = useRouter();
   const colors = useColors();
-  const toast = useToast();
   const { t } = useTranslation();
 
-  const live = useLiveStore((s) => s.live);
   const addPoint = useLiveStore((s) => s.addPoint);
   const removeLastFor = useLiveStore((s) => s.removeLastFor);
   const attributeLast = useLiveStore((s) => s.attributeLast);
@@ -84,14 +99,12 @@ export default function LiveMatchScreen() {
   const gradeReception = useLiveStore((s) => s.gradeReception);
   const gradeServe = useLiveStore((s) => s.gradeServe);
   const closeSet = useLiveStore((s) => s.closeSet);
-  const discard = useLiveStore((s) => s.discard);
   const skipRotation = useLiveStore((s) => s.skipRotation);
-  const callTimeout = useLiveStore((s) => s.timeout);
-  const removeTimeout = useLiveStore((s) => s.removeTimeout);
 
   const players = useTeamStore((s) => s.players);
   const activeCategoryId = useTeamStore((s) => s.activeCategoryId);
-  const addMatch = useTeamStore((s) => s.addMatch);
+
+  const { timeout, finish, confirmDiscard } = useLiveMatch();
 
   const [kind, setKind] = useState<PlayerPointKind>('kill');
   // Which point the panel is about; picked by hand, it holds until the next point.
@@ -106,7 +119,7 @@ export default function LiveMatchScreen() {
   const short = useShortScreen();
 
   // A match started before categories existed belongs to whichever one is open.
-  const categoryId = live?.categoryId ?? activeCategoryId;
+  const categoryId = live.categoryId ?? activeCategoryId;
   const roster = useMemo(
     () => players.filter((p) => p.active && p.categoryIds.includes(categoryId)),
     [players, categoryId],
@@ -114,9 +127,6 @@ export default function LiveMatchScreen() {
   const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   // On a laptop the rally just played is graded from the keyboard too.
   useGradeKeys(roster);
-
-  // The store clears on finish/discard; redirect rather than render a null match.
-  if (!live) return <Redirect href="/matches" />;
 
   const score = currentScore(live);
   const sets = setsWon(live);
@@ -175,48 +185,6 @@ export default function LiveMatchScreen() {
   const minusOne = (team: 'us' | 'them') => {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     removeLastFor(team);
-  };
-
-  const timeout = (team: 'us' | 'them') => {
-    const id = callTimeout(team);
-    if (!id) return;
-    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    toast({
-      message: t('timeout.called', { team: team === 'us' ? t('matches.us') : t('matches.them') }),
-      actionLabel: t('common.undo'),
-      onAction: () => removeTimeout(id),
-    });
-  };
-
-  const finish = () => {
-    Alert.alert(t('live.finishConfirm'), t('live.finishBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.save'),
-        onPress: async () => {
-          const saved = addMatch({ ...toMatch(live), categoryId });
-          // The live match stays until its rallies are safe in their own key.
-          await saveRallyLog(saved.id, rallyLogOf(live)).catch(() => {});
-          discard();
-          router.replace(`/match/${saved.id}`);
-          toast({ message: t('live.saved') });
-        },
-      },
-    ]);
-  };
-
-  const confirmDiscard = () => {
-    Alert.alert(t('live.discardConfirm'), t('live.discardBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => {
-          discard();
-          router.replace('/matches');
-        },
-      },
-    ]);
   };
 
   const setBadges = (
@@ -696,6 +664,7 @@ export default function LiveMatchScreen() {
     <>
       <Stack.Screen
         options={{
+          headerShown: true,
           title: live.opponent,
           headerRight: () => (
             <View style={styles.headerActions}>

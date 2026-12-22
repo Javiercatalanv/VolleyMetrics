@@ -6,7 +6,7 @@ import { Barlow_700Bold } from '@expo-google-fonts/barlow/700Bold';
 import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -14,11 +14,12 @@ import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { CreditFooter } from '@/components/desktop/credit-footer';
+import { Dialog } from '@/components/desktop/dialog';
+import { Palette } from '@/components/desktop/palette';
 import { Sidebar } from '@/components/desktop/sidebar';
 import { ToastProvider } from '@/components/ui/toast';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
-import { useDesktop } from '@/constants/layout';
+import { DIALOG_WIDTH, useDesktop } from '@/constants/layout';
 import { Colors, Fonts } from '@/constants/theme';
 import { useDesktopBridge } from '@/hooks/use-desktop';
 import { useScheme } from '@/hooks/use-theme';
@@ -76,6 +77,7 @@ function AppNavigator() {
   const { t } = useTranslation();
   const colors = Colors[scheme];
   const desktop = useDesktop();
+  const router = useRouter();
   useDesktopBridge();
 
   // Cold start only: this layout mounts once, so tab changes never replay it.
@@ -93,15 +95,40 @@ function AppNavigator() {
     },
   };
 
+  // Forms slide over the page on a phone; on a computer they open as a dialog on it.
+  const form = (title: string) =>
+    desktop
+      ? ({
+          presentation: 'transparentModal',
+          headerShown: false,
+          // The page behind stays in view.
+          contentStyle: { backgroundColor: 'transparent' },
+          title,
+        } as const)
+      : ({ presentation: 'modal', title } as const);
+
   return (
     <ThemeProvider value={navTheme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <ToastProvider>
-        {/* On a computer the sidebar frames every page and the footer runs under both. */}
-        <View style={styles.root}>
-          <View style={[styles.root, desktop && styles.row]}>
-            {desktop ? <Sidebar /> : null}
+        {/* On a computer the sidebar frames every page, and ⌘K searches from any of them. */}
+        <View style={[styles.root, desktop && styles.row]}>
+          {desktop ? <Sidebar /> : null}
+          {desktop ? <Palette /> : null}
+          <View style={styles.page}>
             <Stack
+              screenLayout={({ route, options, navigation, children }) => {
+                const width = DIALOG_WIDTH[route.name];
+                if (!desktop || !width) return children;
+                return (
+                  <Dialog
+                    title={options.title ?? ''}
+                    width={width}
+                    onClose={() => (navigation.canGoBack() ? navigation.goBack() : router.replace('/'))}>
+                    {children}
+                  </Dialog>
+                );
+              }}
               screenOptions={{
                 headerStyle: { backgroundColor: colors.background },
                 headerTitleStyle: { fontFamily: Fonts.display, fontSize: 20 },
@@ -113,47 +140,19 @@ function AppNavigator() {
               <Stack.Screen name="match/[id]" options={{ title: '' }} />
               <Stack.Screen name="match/live" options={{ title: t('live.title') }} />
               <Stack.Screen name="match/rotation" options={{ title: t('rotation.view') }} />
-              <Stack.Screen
-                name="match/rotation-setup"
-                options={{ presentation: 'modal', title: t('rotation.setup') }}
-              />
-              <Stack.Screen
-                name="match/share"
-                options={{ presentation: 'modal', title: t('share.title') }}
-              />
-              <Stack.Screen
-                name="match/sanction"
-                options={{ presentation: 'modal', title: t('sanctions.button') }}
-              />
-              <Stack.Screen
-                name="match/substitution"
-                options={{ presentation: 'modal', title: t('subs.used') }}
-              />
-              <Stack.Screen
-                name="match/live-setup"
-                options={{ presentation: 'modal', title: t('live.setup') }}
-              />
-              <Stack.Screen
-                name="match/edit"
-                options={{ presentation: 'modal', title: t('matches.new') }}
-              />
+              <Stack.Screen name="match/rotation-setup" options={form(t('rotation.setup'))} />
+              <Stack.Screen name="match/share" options={form(t('share.title'))} />
+              <Stack.Screen name="match/sanction" options={form(t('sanctions.button'))} />
+              <Stack.Screen name="match/substitution" options={form(t('subs.used'))} />
+              <Stack.Screen name="match/live-setup" options={form(t('live.setup'))} />
+              <Stack.Screen name="match/edit" options={form(t('matches.new'))} />
               <Stack.Screen name="player/[id]" options={{ title: '' }} />
-              <Stack.Screen
-                name="player/edit"
-                options={{ presentation: 'modal', title: t('team.new') }}
-              />
-              <Stack.Screen
-                name="player/measure"
-                options={{ presentation: 'modal', title: t('physical.new') }}
-              />
-              <Stack.Screen
-                name="category/edit"
-                options={{ presentation: 'modal', title: t('categories.new') }}
-              />
+              <Stack.Screen name="player/edit" options={form(t('team.new'))} />
+              <Stack.Screen name="player/measure" options={form(t('physical.new'))} />
+              <Stack.Screen name="category/edit" options={form(t('categories.new'))} />
               <Stack.Screen name="settings" options={{ title: t('settings.title') }} />
             </Stack>
           </View>
-          {desktop ? <CreditFooter /> : null}
         </View>
         {/* Rendered last so it paints over the navigator, then unmounts itself. */}
         {showWelcome ? <WelcomeOverlay onFinish={() => setShowWelcome(false)} /> : null}
@@ -165,4 +164,5 @@ function AppNavigator() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   row: { flexDirection: 'row' },
+  page: { flex: 1, minWidth: 0 },
 });

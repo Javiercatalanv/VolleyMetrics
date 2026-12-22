@@ -4,8 +4,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { TrendLine, type TrendPoint } from '@/components/charts/trend-line';
+import { DesktopTeam } from '@/components/desktop/team';
 import { Jersey } from '@/components/jersey';
-import { Columns } from '@/components/ui/columns';
 import { StatTile } from '@/components/stat-tile';
 import { Button, IconButton } from '@/components/ui/button';
 import { Badge, EmptyState } from '@/components/ui/feedback';
@@ -62,8 +62,21 @@ const trendValue = (stat: PlayerMatchStat, metric: TrendMetric): number | null =
 };
 
 export default function PlayerProfileScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  // On a computer a player opens beside the roster, wherever the link came from.
+  if (useDesktop()) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <DesktopTeam playerId={id} />
+      </>
+    );
+  }
+  return <PhonePlayerProfile />;
+}
+
+function PhonePlayerProfile() {
   const router = useRouter();
-  const desktop = useDesktop();
   const colors = useColors();
   const toast = useToast();
   const { t, formatDate, locale } = useTranslation();
@@ -153,9 +166,6 @@ export default function PlayerProfileScreen() {
     });
   };
 
-  // Three to a row on a computer, so no label is cut short.
-  const tile = desktop ? styles.desktopTile : undefined;
-
   const profile = (
     <>
       {/* Identity first: the number is how teammates and scorers know them. */}
@@ -195,29 +205,25 @@ export default function PlayerProfileScreen() {
           />
         ) : (
           <View style={styles.tiles}>
-            <StatTile style={tile} label={t('profile.matches')} value={String(season.matchesPlayed)} />
-            <StatTile style={tile} label={t('stat.points')} value={String(points(season.totals))} />
-            <StatTile style={tile} label={t('stat.kills')} value={String(season.totals.kills)} />
-            <StatTile style={tile} label={t('stat.aces')} value={String(season.totals.aces)} />
-            <StatTile style={tile} label={t('stat.blocks')} value={String(season.totals.blocks)} />
-            <StatTile style={tile} label={t('stat.digs')} value={String(season.totals.digs)} />
+            <StatTile label={t('profile.matches')} value={String(season.matchesPlayed)} />
+            <StatTile label={t('stat.points')} value={String(points(season.totals))} />
+            <StatTile label={t('stat.kills')} value={String(season.totals.kills)} />
+            <StatTile label={t('stat.aces')} value={String(season.totals.aces)} />
+            <StatTile label={t('stat.blocks')} value={String(season.totals.blocks)} />
+            <StatTile label={t('stat.digs')} value={String(season.totals.digs)} />
             <StatTile
-              style={tile}
               label={t('stat.hittingPct')}
               value={formatEfficiency(hittingPct(season.totals))}
             />
             <StatTile
-              style={tile}
               label={t('stat.receptionPct')}
               value={formatEfficiency(receptionPct(season.totals))}
             />
             <StatTile
-              style={tile}
               label={t('stat.servePct')}
               value={formatPercent(servePct(season.totals), locale)}
             />
             <StatTile
-              style={tile}
               label={t('stat.errors')}
               value={String(totalErrors(season.totals))}
               valueColor="loss"
@@ -444,16 +450,9 @@ export default function PlayerProfileScreen() {
           ),
         }}
       />
-      <Screen edges={{ top: false, bottom: true }} wide={desktop}>
-        {/* On a computer: matches on the left, physical tests beside them. */}
-        {desktop ? (
-          <Columns start={profile} end={physical} />
-        ) : (
-          <>
-            {profile}
-            {physical}
-          </>
-        )}
+      <Screen edges={{ top: false, bottom: true }}>
+        {profile}
+        {physical}
       </Screen>
     </>
   );
@@ -474,7 +473,6 @@ const styles = StyleSheet.create({
   metricRight: { alignItems: 'flex-end', gap: Spacing.xs },
   chart: { marginTop: Spacing.sm },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  desktopTile: { flexGrow: 0, flexBasis: '31.8%' },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md },
   logEnd: { alignItems: 'flex-end', gap: Spacing.xs },
   pressed: { opacity: 0.7 },

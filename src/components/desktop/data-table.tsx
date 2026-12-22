@@ -1,65 +1,76 @@
 import { ArrowDown, ArrowUp, type LucideIcon } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { Card } from '@/components/ui/surfaces';
-import { Text } from '@/components/ui/text';
-import { IconSize, Radius, Spacing } from '@/constants/theme';
 import { useColors } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
 
-export interface Column<T> {
+import { DButton, T } from './ui';
+
+export interface Column<Row> {
   key: string;
   label: string;
   /** Share of the spare width; ignored when `width` is set. */
   flex?: number;
   width?: number;
-  align?: 'left' | 'right' | 'center';
-  render: (row: T) => ReactNode;
+  align?: 'left' | 'right';
+  render: (row: Row) => ReactNode;
   /** Makes the column sortable by clicking its heading. */
-  sortValue?: (row: T) => number | string;
+  sortValue?: (row: Row) => number | string;
+  /** The column's total, under the last row. */
+  total?: string;
 }
 
-export interface RowAction<T> {
+export interface RowAction<Row> {
   icon: LucideIcon;
   label: string;
-  tone?: 'default' | 'danger';
-  onPress: (row: T) => void;
+  danger?: boolean;
+  onPress: (row: Row) => void;
 }
 
 /**
- * The desktop's list: one row per record, the columns a coach compares down
- * the page, sorted by a click on a heading. A row opens with a click; its
- * actions (delete…) show on hover, and stay reachable for screen readers.
+ * The desktop's list: one dense row per record, the columns a coach compares
+ * down the page, sorted by a click on a heading. A click on a row picks it; its
+ * actions (delete…) show on hover, and stay reachable for screen readers. Too
+ * narrow for its columns, it scrolls sideways instead of cutting them.
  */
-export function DataTable<T>({
+export function DataTable<Row>({
   columns,
   rows,
   keyOf,
   rowLabel,
+  rowHeight = 36,
+  selectedKey,
   onRowPress,
   actions,
   initialSort,
   muted,
   empty,
+  minWidth = 0,
 }: {
-  columns: Column<T>[];
-  rows: T[];
-  keyOf: (row: T) => string;
+  columns: Column<Row>[];
+  rows: Row[];
+  keyOf: (row: Row) => string;
   /** What a screen reader says for the row. */
-  rowLabel: (row: T) => string;
-  onRowPress?: (row: T) => void;
-  actions?: RowAction<T>[];
+  rowLabel: (row: Row) => string;
+  rowHeight?: number;
+  /** The row shown in the pane beside the table. */
+  selectedKey?: string;
+  onRowPress?: (row: Row) => void;
+  actions?: RowAction<Row>[];
   initialSort?: { key: string; direction: 'asc' | 'desc' };
   /** Rows drawn at reduced emphasis, like inactive players. */
-  muted?: (row: T) => boolean;
-  empty?: ReactNode;
+  muted?: (row: Row) => boolean;
+  empty?: string;
+  minWidth?: number;
 }) {
   const colors = useColors();
   const { t } = useTranslation();
   const [sort, setSort] = useState(initialSort);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const actionsWidth = (actions?.length ?? 0) * 32 + Spacing.md;
+  const [width, setWidth] = useState(0);
+  const actionsWidth = (actions?.length ?? 0) * 30;
+  const hasTotals = rows.length > 0 && columns.some((c) => c.total !== undefined);
 
   const sorted = useMemo(() => {
     const column = columns.find((c) => c.key === sort?.key);
@@ -72,13 +83,13 @@ export function DataTable<T>({
       .sort((a, b) => {
         const x = value(a.row);
         const y = value(b.row);
-        const order = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+        const order = typeof x === 'number' && typeof y === 'number' ? (x === y ? 0 : x - y) : String(x).localeCompare(String(y));
         return order * sign || a.index - b.index;
       })
       .map(({ row }) => row);
   }, [rows, columns, sort]);
 
-  const toggle = (column: Column<T>) => {
+  const toggle = (column: Column<Row>) => {
     if (!column.sortValue) return;
     setSort((current) =>
       current?.key === column.key
@@ -88,15 +99,14 @@ export function DataTable<T>({
     );
   };
 
-  const cellStyle = (column: Column<T>): ViewStyle => ({
+  const cellStyle = (column: Column<Row>): ViewStyle => ({
     ...(column.width ? { width: column.width } : { flex: column.flex ?? 1 }),
-    alignItems:
-      column.align === 'right' ? 'flex-end' : column.align === 'center' ? 'center' : 'flex-start',
+    alignItems: column.align === 'right' ? 'flex-end' : 'flex-start',
   });
 
-  return (
-    <Card tone="flat" padded={false}>
-      <View accessibilityRole="header" style={[styles.row, styles.head, { borderColor: colors.border }]}>
+  const table = (
+    <View style={width > 0 ? { width: Math.max(width, minWidth) } : undefined}>
+      <View style={[styles.row, styles.head, { borderColor: colors.borderStrong }]}>
         {columns.map((column) => {
           const active = sort?.key === column.key;
           const Arrow = sort?.direction === 'asc' ? ArrowUp : ArrowDown;
@@ -110,27 +120,31 @@ export function DataTable<T>({
               style={[styles.cell, cellStyle(column)]}>
               {({ hovered }) => (
                 <View style={styles.headCell}>
-                  <Text
-                    variant="caption"
-                    uppercase
+                  <T
+                    size={12}
+                    weight="semibold"
                     numberOfLines={1}
                     color={active || (hovered && column.sortValue) ? 'text' : 'textMuted'}>
                     {column.label}
-                  </Text>
-                  {active ? <Arrow size={IconSize.sm - 4} color={colors.text} strokeWidth={2.5} /> : null}
+                  </T>
+                  {active ? <Arrow size={11} color={colors.text} strokeWidth={2.75} /> : null}
                 </View>
               )}
             </Pressable>
           );
         })}
-        {actions ? <View style={{ width: actionsWidth }} /> : null}
       </View>
 
-      {sorted.length === 0 ? <View style={styles.empty}>{empty}</View> : null}
+      {sorted.length === 0 && empty ? (
+        <T color="textMuted" style={styles.empty}>
+          {empty}
+        </T>
+      ) : null}
 
       {sorted.map((row, index) => {
         const key = keyOf(row);
         const hovered = hoveredKey === key;
+        const selected = selectedKey === key;
         const hover = {
           onHoverIn: () => setHoveredKey(key),
           onHoverOut: () => setHoveredKey((current) => (current === key ? null : current)),
@@ -140,101 +154,116 @@ export function DataTable<T>({
           <View
             key={key}
             style={[
-              index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-              hovered && onRowPress && { backgroundColor: colors.surfaceAlt },
+              (index < sorted.length - 1 || hasTotals) && { borderBottomWidth: 1, borderColor: colors.border },
+              selected
+                ? { backgroundColor: colors.selected }
+                : hovered && { backgroundColor: colors.surfaceAlt },
             ]}>
             <Pressable
               {...hover}
               accessibilityRole={onRowPress ? 'button' : undefined}
               accessibilityLabel={rowLabel(row)}
+              accessibilityState={onRowPress ? { selected } : undefined}
               accessibilityActions={actions?.map((a) => ({ name: a.label, label: a.label }))}
               onAccessibilityAction={(event) =>
                 actions?.find((a) => a.label === event.nativeEvent.actionName)?.onPress(row)
               }
               disabled={!onRowPress}
               onPress={() => onRowPress?.(row)}
-              style={styles.row}>
+              style={[styles.row, { height: rowHeight }]}>
               {columns.map((column) => (
                 <View key={column.key} style={[styles.cell, cellStyle(column), muted?.(row) && styles.muted]}>
                   {column.render(row)}
                 </View>
               ))}
-              {actions ? <View style={{ width: actionsWidth }} /> : null}
             </Pressable>
             {actions ? (
               <Pressable
                 {...hover}
                 accessibilityLabel={t('desktop.rowActions')}
-                style={[styles.actions, { width: actionsWidth }, !hovered && styles.hidden]}>
+                style={[
+                  styles.actions,
+                  { width: actionsWidth + 8, backgroundColor: selected ? colors.selected : colors.surfaceAlt },
+                  !hovered && styles.hidden,
+                ]}>
                 {actions.map((action) => (
-                  <Pressable
+                  <DButton
                     key={action.label}
-                    accessibilityRole="button"
-                    accessibilityLabel={action.label}
+                    label={action.label}
+                    icon={action.icon}
+                    danger={action.danger}
+                    iconOnly
+                    small
+                    variant="plain"
                     onPress={() => action.onPress(row)}
-                    style={({ hovered: over }) => [
-                      styles.action,
-                      over && {
-                        backgroundColor: action.tone === 'danger' ? colors.lossSoft : colors.surfaceSunken,
-                      },
-                    ]}>
-                    <action.icon
-                      size={IconSize.sm}
-                      color={action.tone === 'danger' ? colors.dangerTint : colors.textSecondary}
-                    />
-                  </Pressable>
+                  />
                 ))}
               </Pressable>
             ) : null}
           </View>
         );
       })}
-    </Card>
+
+      {hasTotals ? (
+        <View style={[styles.row, { height: rowHeight }]}>
+          {columns.map((column) => (
+            <View key={column.key} style={[styles.cell, cellStyle(column)]}>
+              <T weight="semibold" numberOfLines={1}>
+                {column.total ?? ''}
+              </T>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 && width < minWidth ? <ScrollView horizontal>{table}</ScrollView> : table}
+    </View>
   );
 }
 
-/** A plain table cell: one line, numbers in tabular figures so columns line up. */
+/** A plain table cell: one line; zeroes and dashes step back so the figures stand out. */
 export function Cell({
   children,
   strong,
-  muted,
-  numeric,
+  secondary,
 }: {
-  children: ReactNode;
+  children: string | number;
   strong?: boolean;
-  muted?: boolean;
-  numeric?: boolean;
+  secondary?: boolean;
 }) {
+  const nothing = children === 0 || children === '0' || children === '—';
   return (
-    <Text
-      variant={strong ? 'bodyStrong' : 'body'}
-      color={muted ? 'textSecondary' : 'text'}
-      numberOfLines={1}
-      style={numeric && styles.numeric}>
+    <T
+      size={strong ? 15 : 13}
+      weight={strong ? 'semibold' : 'regular'}
+      color={nothing ? 'textMuted' : secondary ? 'textSecondary' : 'text'}
+      numberOfLines={1}>
       {children}
-    </Text>
+    </T>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: Spacing.sm },
-  head: { minHeight: 40, borderBottomWidth: StyleSheet.hairlineWidth },
-  headCell: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  cell: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, justifyContent: 'center', minWidth: 0 },
-  muted: { opacity: 0.55 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  head: { height: 32, borderBottomWidth: 1 },
+  headCell: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  cell: { paddingHorizontal: 8, justifyContent: 'center', minWidth: 0, overflow: 'hidden' },
+  muted: { opacity: 0.6 },
   actions: {
     position: 'absolute',
     top: 0,
     bottom: 0,
-    right: Spacing.sm,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 4,
-    paddingHorizontal: Spacing.sm,
+    gap: 2,
+    paddingRight: 4,
   },
   hidden: { opacity: 0 },
-  action: { width: 28, height: 28, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
-  empty: { padding: Spacing.xl },
-  numeric: { fontVariant: ['tabular-nums'] },
+  empty: { paddingVertical: 20, paddingHorizontal: 8 },
 });

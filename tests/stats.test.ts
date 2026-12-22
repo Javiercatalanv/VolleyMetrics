@@ -199,3 +199,13 @@ assert.equal(initials('Javier Catalán Vera'), 'JC');
 }
 
 console.log('All stats + formatting assertions passed.');
+
+// A perfect efficiency is a whole one, not four decimals.
+{
+  const { formatEfficiency } = await import('@/lib/format');
+  assert.equal(formatEfficiency(1), '1.000');
+  assert.equal(formatEfficiency(-1), '-1.000');
+  assert.equal(formatEfficiency(0.2844), '.284');
+  assert.equal(formatEfficiency(-0.05), '-.050');
+  assert.equal(formatEfficiency(0), '.000');
+}
