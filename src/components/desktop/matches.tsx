@@ -471,7 +471,7 @@ function BoxScore({ lines }: { lines: Line[] }) {
     {
       key: 'player',
       label: t('desktop.player'),
-      flex: 4,
+      flex: 4.8,
       render: ({ player }) => <PlayerName number={player.number} name={player.name} />,
       sortValue: ({ player }) => player.name,
       total: t('desktop.team'),

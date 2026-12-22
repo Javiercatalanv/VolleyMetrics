@@ -1,14 +1,14 @@
 import { Check, Trash2, type LucideIcon } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Fonts } from '@/constants/theme';
 import { useColors, useScheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
 import { todayISO } from '@/lib/format';
 
-import { DButton, T } from '../ui';
+import { DButton, T, TEXT_SIZE } from '../ui';
 
 /** Closes a dialog; opened from a link, with nothing behind it, it goes home. */
 export function useClose() {
@@ -29,6 +29,7 @@ export function FormDialog({
   danger,
   error,
   note,
+  noCancel,
   bodyStyle,
 }: {
   children: ReactNode;
@@ -41,6 +42,8 @@ export function FormDialog({
   /** What stops it from saving. */
   error?: string;
   note?: string;
+  /** Everything applies as it is changed, so there is nothing to call off. */
+  noCancel?: boolean;
   bodyStyle?: StyleProp<ViewStyle>;
 }) {
   const colors = useColors();
@@ -68,11 +71,11 @@ export function FormDialog({
             {error}
           </T>
         ) : (
-          <T size={12} color="textMuted" style={styles.flex}>
+          <T size={12} color="textMuted" accessibilityLiveRegion="polite" style={styles.flex}>
             {note ?? ''}
           </T>
         )}
-        <DButton label={t('common.cancel')} onPress={close} />
+        {noCancel ? null : <DButton label={t('common.cancel')} onPress={close} />}
         <DButton
           label={saveLabel ?? t('common.save')}
           icon={saveIcon}
@@ -220,7 +223,7 @@ export function DateInput({
         color: colors.text,
         colorScheme: scheme,
         fontFamily: Fonts.bodyMedium,
-        fontSize: 13,
+        fontSize: TEXT_SIZE,
       }}
     />
   );
@@ -258,8 +261,8 @@ export function TextArea({
         background: colors.surface,
         color: colors.text,
         fontFamily: Fonts.body,
-        fontSize: 13,
-        lineHeight: '18px',
+        fontSize: TEXT_SIZE,
+        lineHeight: '19px',
       }}
     />
   );
@@ -329,10 +332,51 @@ export function CountInput({
         background: colors.surface,
         color: colors.text,
         fontFamily: big ? Fonts.display : value === 0 ? Fonts.body : Fonts.bodySemiBold,
-        fontSize: big ? 20 : 13,
+        fontSize: big ? 20 : TEXT_SIZE,
         fontVariantNumeric: 'tabular-nums',
       }}
     />
+  );
+}
+
+/** Something to do with a file, and what it is for. */
+export function ActionRow({
+  label,
+  hint,
+  icon: Icon,
+  busy,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  busy?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. ${hint}`}
+      accessibilityState={{ busy: !!busy, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ hovered }) => [
+        styles.action,
+        { borderColor: colors.borderStrong, backgroundColor: hovered ? colors.surfaceAlt : colors.surface },
+      ]}>
+      <View style={styles.actionIcon}>
+        {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <Icon size={20} color={colors.primaryTint} />}
+      </View>
+      <View style={styles.flex}>
+        <T weight="semibold">{label}</T>
+        <T size={12} color="textSecondary">
+          {hint}
+        </T>
+      </View>
+    </Pressable>
   );
 }
 
@@ -353,7 +397,7 @@ export function Rules({ title, children }: { title: string; children: string }) 
   const colors = useColors();
   return (
     <details>
-      <summary style={{ cursor: 'pointer', color: colors.textSecondary, fontFamily: Fonts.bodySemiBold, fontSize: 13 }}>
+      <summary style={{ cursor: 'pointer', color: colors.textSecondary, fontFamily: Fonts.bodySemiBold, fontSize: TEXT_SIZE }}>
         {title}
       </summary>
       <T size={12} color="textMuted" style={styles.rules}>
@@ -385,6 +429,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 6,
   },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 6,
+  },
+  actionIcon: { width: 24, alignItems: 'center' },
   callout: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 6 },
   rules: { marginTop: 6 },
 });

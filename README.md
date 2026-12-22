@@ -114,7 +114,7 @@ On a computer (the Mac app, or a browser window at least 760px wide —
 and a big screen instead of a thumb; narrower, it falls back to the phone layout.
 
 Each route picks its layout and hands over: the desktop pages live in
-`src/components/desktop/`, built from the small parts in `ui.tsx` (13 px text,
+`src/components/desktop/`, built from the small parts in `ui.tsx` (14 px text,
 32 px controls, panes split by hairlines). They share stores, `lib/` and
 translations with the phone, never its layout.
 
@@ -135,7 +135,9 @@ translations with the phone, never its layout.
   Enter saves, Esc closes. A finished match is typed into one grid, every player
   against every figure: Tab goes along the row, Enter and the arrows between
   players. Starting a live match fills in the six positions from the last match
-  scored with them.
+  scored with them. Someone missing from the squad is added right there, from any
+  position’s list (**Add a player…**), and joins the roster too.
+  Who serves first is asked last, once the match is about to start.
 - **Live scoring** (`live.tsx`, from 1100×600; smaller windows get the phone's
   layout on its side) shows the court, the scoreboard and every rally at once. Any
   rally of the set can be picked from the list and corrected. The keyboard does it
@@ -315,7 +317,7 @@ drift out of sync with the matches it is computed from.
 Zustand stores in `src/store/`, persisted to `AsyncStorage` as JSON:
 
 - `letuny.team.v1` — categories, players, matches, videos and assessments (schema
-  version 7; every older save is migrated step by step on load)
+  version 9; every older save is migrated step by step on load)
 - `letuny.live.v1` — the match in progress, written on every change
 - `letuny.settings.v1` — language and theme preference
 

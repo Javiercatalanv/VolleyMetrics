@@ -127,6 +127,15 @@ export function DesktopMatchForm() {
       note={t('desktop.form.keys')}>
       {title}
       <View style={styles.row}>
+        <Labeled grow label={t('matches.competition')}>
+          <Input
+            label={t('matches.competition')}
+            placeholder={t('common.optional')}
+            value={form.competition}
+            onChange={form.setCompetition}
+            suggestions={names(past.map((m) => m.competition))}
+          />
+        </Labeled>
         <Labeled label={t('matches.opponent')} style={styles.wide}>
           <Input
             label={t('matches.opponent')}
@@ -140,15 +149,6 @@ export function DesktopMatchForm() {
         </Labeled>
         <Labeled grow label={t('matches.date')}>
           <DateInput label={t('matches.date')} value={form.date} onChange={form.setDate} />
-        </Labeled>
-        <Labeled grow label={t('matches.competition')}>
-          <Input
-            label={t('matches.competition')}
-            placeholder={t('common.optional')}
-            value={form.competition}
-            onChange={form.setCompetition}
-            suggestions={names(past.map((m) => m.competition))}
-          />
         </Labeled>
         <Labeled label={t('matches.venue')} style={styles.wide}>
           <Segmented<Venue>

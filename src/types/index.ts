@@ -4,7 +4,6 @@ export const POSITIONS = [
   'opposite',
   'middle',
   'libero',
-  'defensive_specialist',
 ] as const;
 
 export type Position = (typeof POSITIONS)[number];

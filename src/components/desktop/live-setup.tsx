@@ -14,6 +14,7 @@ import { useLiveStore } from '@/store/useLiveStore';
 import { useActiveCategory, useCategoryMatches, useCategoryPlayers } from '@/store/useTeamStore';
 import type { BestOf, Venue } from '@/types';
 
+import { Dialog } from './dialog';
 import { LineupEditor } from './forms/lineup';
 import { DateInput, FormDialog, Labeled } from './forms/parts';
 import { DButton, Input, Segmented, T, Title } from './ui';
@@ -38,12 +39,18 @@ export function DesktopLiveSetup() {
   const [date, setDate] = useState(todayISO);
   const [venue, setVenue] = useState<Venue>('home');
   const [competition, setCompetition] = useState(() => matches[0]?.competition ?? '');
-  const [bestOf, setBestOf] = useState<BestOf>(5);
-  const [serving, setServing] = useState<Side>('us');
+  const [bestOf, setBestOf] = useState<BestOf>(3);
+  /** The form is ready: only who serves first is left to say. */
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string>();
 
   const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
-  const lineup = useLineup({ roster, playerById, initial: () => ({ us: emptyLineup<string>() }) });
+  const lineup = useLineup({
+    categoryId: category?.id,
+    roster,
+    playerById,
+    initial: () => ({ us: emptyLineup<string>() }),
+  });
   const [fromLast, setFromLast] = useState(false);
 
   // The newest match scored with positions says how this squad lines up. Only once,
@@ -75,29 +82,32 @@ export function DesktopLiveSetup() {
 
   const begin = () => {
     if (!opponent.trim()) return setError(t('matches.errorOpponent'));
+    if (lineup.unfinished) return setError(t('rotation.errorUnfinished'));
     if (lineup.liberoIdle) return setError(t('rotation.errorLiberoFor'));
     if (!category) return;
     // Never silently replace a match that is still being scored.
-    guardLive(() => {
-      start({
-        categoryId: category.id,
-        opponent: opponent.trim(),
-        date,
-        venue,
-        competition: competition.trim() || undefined,
-        bestOf,
-      });
-      if (hasAnyone(lineup.us))
-        setRotation({
-          serving,
-          us: lineup.us,
-          them: emptyLineup(),
-          libero: lineup.libero ?? undefined,
-          liberoFor: lineup.liberoFor,
-        });
-      // replace, so Back from the scoreboard does not land on this form again.
-      router.replace('/match/live');
+    guardLive(() => setAsking(true));
+  };
+
+  const startWith = (serving: Side) => {
+    if (!category) return;
+    start({
+      categoryId: category.id,
+      opponent: opponent.trim(),
+      date,
+      venue,
+      competition: competition.trim() || undefined,
+      bestOf,
     });
+    // Even with nobody placed: who serves is what lets receptions be graded.
+    setRotation({
+      serving,
+      us: lineup.us,
+      them: emptyLineup(),
+      ...(hasAnyone(lineup.us) ? { libero: lineup.libero ?? undefined, liberoFor: lineup.liberoFor } : {}),
+    });
+    // replace, so Back from the scoreboard does not land on this form again.
+    router.replace('/match/live');
   };
 
   const names = (values: (string | undefined)[]) => [...new Set(values.filter((v): v is string => !!v))].sort();
@@ -111,6 +121,15 @@ export function DesktopLiveSetup() {
       note={t('desktop.live.positionsOptional')}
       bodyStyle={styles.columns}>
         <View style={[styles.match, { borderColor: colors.border }]}>
+          <Labeled label={t('matches.competition')}>
+            <Input
+              label={t('matches.competition')}
+              placeholder={t('common.optional')}
+              value={competition}
+              onChange={setCompetition}
+              suggestions={names(matches.map((m) => m.competition))}
+            />
+          </Labeled>
           <Labeled label={t('matches.opponent')}>
             <Input
               label={t('matches.opponent')}
@@ -125,20 +144,9 @@ export function DesktopLiveSetup() {
               autoFocus
             />
           </Labeled>
-          <View style={styles.pair}>
-            <Labeled grow label={t('matches.date')}>
-              <DateInput label={t('matches.date')} value={date} onChange={setDate} />
-            </Labeled>
-            <Labeled grow label={t('matches.competition')}>
-              <Input
-                label={t('matches.competition')}
-                placeholder={t('common.optional')}
-                value={competition}
-                onChange={setCompetition}
-                suggestions={names(matches.map((m) => m.competition))}
-              />
-            </Labeled>
-          </View>
+          <Labeled label={t('matches.date')}>
+            <DateInput label={t('matches.date')} value={date} onChange={setDate} />
+          </Labeled>
           <Labeled label={t('matches.venue')}>
             <Segmented<Venue>
               stretch
@@ -155,20 +163,8 @@ export function DesktopLiveSetup() {
               value={String(bestOf)}
               onChange={(value) => setBestOf(Number(value) as BestOf)}
               options={[
-                { value: '5', label: t('live.bestOf5') },
                 { value: '3', label: t('live.bestOf3') },
-              ]}
-            />
-          </Labeled>
-          <Labeled label={t('rotation.whoServes')}>
-            <Segmented<Side>
-              stretch
-              label={t('rotation.whoServes')}
-              value={serving}
-              onChange={setServing}
-              options={[
-                { value: 'us', label: t('matches.us') },
-                { value: 'them', label: opponent.trim() || t('matches.them') },
+                { value: '5', label: t('live.bestOf5') },
               ]}
             />
           </Labeled>
@@ -196,10 +192,19 @@ export function DesktopLiveSetup() {
             lineup={lineup}
             roster={roster}
             playerById={playerById}
-            serving={serving === 'us'}
+            // Not known until the match starts.
+            serving={false}
             onChange={() => setError(undefined)}
           />
         </View>
+        {asking ? (
+          <Dialog title={t('rotation.whoServes')} width={440} onClose={() => setAsking(false)}>
+            <View style={[styles.servers, { backgroundColor: colors.surface }]}>
+              <DButton label={t('matches.us')} variant="primary" onPress={() => startWith('us')} style={styles.server} />
+              <DButton label={opponent.trim()} onPress={() => startWith('them')} style={styles.server} />
+            </View>
+          </Dialog>
+        ) : null}
     </FormDialog>
   );
 }
@@ -208,6 +213,7 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', gap: 24 },
   match: { width: 336, flexShrink: 1, gap: 16, paddingRight: 24, borderRightWidth: 1 },
   lineup: { flex: 1, minWidth: 0, gap: 10 },
-  pair: { flexDirection: 'row', gap: 12 },
+  servers: { flexDirection: 'row', gap: 12, padding: 24 },
+  server: { flex: 1, minWidth: 0, height: 56 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
 });

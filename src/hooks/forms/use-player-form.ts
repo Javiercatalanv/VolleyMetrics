@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { useTranslation } from '@/i18n';
 import { Alert } from '@/lib/alert';
+import { parseNumber, wearing } from '@/lib/roster';
 import { snapshotPlayer, useTeamStore } from '@/store/useTeamStore';
 import type { Position } from '@/types';
 
@@ -44,17 +45,11 @@ export function usePlayerForm() {
 
     if (!name.trim()) next.name = t('team.errorName');
 
-    const parsed = Number.parseInt(number, 10);
-    if (Number.isNaN(parsed) || parsed < 0 || parsed > 99) {
+    const parsed = parseNumber(number);
+    if (parsed === null) {
       next.number = t('team.errorNumber');
     } else {
-      // Numbers only need to be unique inside a squad: Sub18 and Sub20 can both have a #7.
-      const clash = players.find(
-        (p) =>
-          p.number === parsed &&
-          p.id !== existing?.id &&
-          p.categoryIds.some((id) => categoryIds.includes(id)),
-      );
+      const clash = wearing(players, parsed, categoryIds, existing?.id);
       if (clash) next.number = t('team.errorNumberTaken', { number: parsed, name: clash.name });
     }
 

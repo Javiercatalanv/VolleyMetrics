@@ -20,9 +20,15 @@ import { shortcut } from '@/lib/desktop-keys';
 import { usePalette } from '@/store/usePalette';
 
 /**
- * The computer's own set of parts: 13 px text, 32 px controls and panes split by
+ * The computer's own set of parts: 14 px text, 32 px controls and panes split by
  * hairlines, sized for a mouse at a desk. The phone keeps the ones in `ui/`.
  */
+
+/**
+ * The size of body text and of what is typed. Not 13: on Windows at 100 % scale
+ * Barlow Medium's "i" loses its dot there, and "Nadie" reads "Nadle".
+ */
+export const TEXT_SIZE = 14;
 
 /** Panes sit side by side from this window width; narrower, they stack and the page scrolls. */
 const SIDE_BY_SIDE_MIN = 1180;
@@ -40,7 +46,7 @@ const FAMILY: Record<Weight, string> = {
 
 /** Text at desktop sizes. Figures are tabular everywhere, so columns line up. */
 export function T({
-  size = 13,
+  size = TEXT_SIZE,
   weight = 'regular',
   color = 'text',
   tint,
@@ -246,7 +252,7 @@ export function Select<V extends string>({
         color: onSidebar ? colors.onSidebar : colors.text,
         colorScheme: onSidebar ? 'dark' : scheme,
         fontFamily: onSidebar ? Fonts.bodySemiBold : Fonts.bodyMedium,
-        fontSize: onSidebar ? 14 : 13,
+        fontSize: TEXT_SIZE,
       }}>
       {options.map((option) => (
         <option key={option.value} value={option.value}>
@@ -307,7 +313,7 @@ export function Input({
           color: colors.text,
           colorScheme: scheme,
           fontFamily: Fonts.bodyMedium,
-          fontSize: 13,
+          fontSize: TEXT_SIZE,
         }}
       />
       {listId ? (

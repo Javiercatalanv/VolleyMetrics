@@ -264,7 +264,7 @@ export const useTeamStore = create<TeamState>()(
       name: 'letuny.team.v1',
       storage: createJSONStorage(() => AsyncStorage),
       // Bump with a matching `migrate` step whenever the saved shape changes.
-      version: 8,
+      version: 9,
       // Steps run in order, so a save from any older version walks up to today's.
       migrate: (persisted, version) => {
         let saved = (persisted ?? {}) as Partial<TeamState>;
@@ -312,6 +312,10 @@ export const useTeamStore = create<TeamState>()(
                 : {}),
             })),
           };
+        }
+        if (version < 9) {
+          // v8 → v9: the defensive specialist is gone; those players are Liberos.
+          saved = { ...saved, players: (saved.players ?? []).map(withPositions) };
         }
         return saved;
       },

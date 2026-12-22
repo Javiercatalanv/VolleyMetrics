@@ -23,6 +23,18 @@ assert.equal('position' in migrated, false, 'the old field is dropped');
 const current: Player = { ...base, positions: ['outside', 'opposite'] };
 assert.equal(withPositions(current), current);
 
+// The defensive specialist is gone: those players are Liberos, once.
+const saved = (positions: string[]) => withPositions({ ...base, positions } as unknown as Player).positions;
+assert.deepEqual(saved(['defensive_specialist']), ['libero']);
+assert.deepEqual(saved(['outside', 'defensive_specialist']), ['outside', 'libero'], 'the main one stays first');
+assert.deepEqual(saved(['defensive_specialist', 'libero']), ['libero'], 'not twice');
+assert.deepEqual(
+  withPositions({ ...base, position: 'defensive_specialist' } as unknown as Player).positions,
+  ['libero'],
+  'from the oldest saves too',
+);
+assert.deepEqual(saved(['goalkeeper']), ['outside'], 'one the app never had');
+
 // Nothing at all (a corrupt save): falls back rather than leaving it empty.
 assert.deepEqual(withPositions({ ...base } as unknown as Player).positions, ['outside']);
 
