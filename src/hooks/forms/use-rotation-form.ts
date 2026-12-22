@@ -58,12 +58,16 @@ export function useRotationForm(live: LiveMatch) {
   );
   const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
 
-  const lineup = useLineup({ roster, playerById, initial: () => startingPoint(live, setIndex) });
+  const lineup = useLineup({ categoryId, roster, playerById, initial: () => startingPoint(live, setIndex) });
   const [them, setThem] = useState<Lineup<string>>(() => startingPoint(live, setIndex).them);
   const [error, setError] = useState<string>();
 
   const save = () => {
     const cleanThem = them.map((n) => (n && n.trim() ? n.trim() : null));
+    if (lineup.unfinished) {
+      setError(t('rotation.errorUnfinished'));
+      return;
+    }
     if (!hasAnyone(lineup.us) && !hasAnyone(cleanThem)) {
       setError(t('rotation.errorEmpty'));
       return;

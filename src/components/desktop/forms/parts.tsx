@@ -8,7 +8,7 @@ import { useColors, useScheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/i18n';
 import { todayISO } from '@/lib/format';
 
-import { DButton, T } from '../ui';
+import { DButton, T, TEXT_SIZE } from '../ui';
 
 /** Closes a dialog; opened from a link, with nothing behind it, it goes home. */
 export function useClose() {
@@ -220,7 +220,7 @@ export function DateInput({
         color: colors.text,
         colorScheme: scheme,
         fontFamily: Fonts.bodyMedium,
-        fontSize: 13,
+        fontSize: TEXT_SIZE,
       }}
     />
   );
@@ -258,8 +258,8 @@ export function TextArea({
         background: colors.surface,
         color: colors.text,
         fontFamily: Fonts.body,
-        fontSize: 13,
-        lineHeight: '18px',
+        fontSize: TEXT_SIZE,
+        lineHeight: '19px',
       }}
     />
   );
@@ -329,7 +329,7 @@ export function CountInput({
         background: colors.surface,
         color: colors.text,
         fontFamily: big ? Fonts.display : value === 0 ? Fonts.body : Fonts.bodySemiBold,
-        fontSize: big ? 20 : 13,
+        fontSize: big ? 20 : TEXT_SIZE,
         fontVariantNumeric: 'tabular-nums',
       }}
     />
@@ -353,7 +353,7 @@ export function Rules({ title, children }: { title: string; children: string }) 
   const colors = useColors();
   return (
     <details>
-      <summary style={{ cursor: 'pointer', color: colors.textSecondary, fontFamily: Fonts.bodySemiBold, fontSize: 13 }}>
+      <summary style={{ cursor: 'pointer', color: colors.textSecondary, fontFamily: Fonts.bodySemiBold, fontSize: TEXT_SIZE }}>
         {title}
       </summary>
       <T size={12} color="textMuted" style={styles.rules}>

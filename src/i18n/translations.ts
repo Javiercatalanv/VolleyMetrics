@@ -34,6 +34,7 @@ export const en = {
   'rotation.liberoNone': 'No libero',
   'rotation.liberoFor': 'Comes on for',
   'rotation.errorLiberoFor': 'Choose who the libero comes on for.',
+  'rotation.errorUnfinished': 'Finish adding the new player, or cancel it.',
   'rotation.liberoTag': 'L · for #{number}',
   'rotation.liberoWaiting': '#{number} serves. The libero comes on in their place once we lose the serve.',
   'rotation.clear': 'Clear position',
@@ -429,13 +430,11 @@ export const en = {
   'position.opposite': 'Opposite',
   'position.middle': 'Middle blocker',
   'position.libero': 'Libero',
-  'position.defensive_specialist': 'Defensive specialist',
   'position.short.setter': 'S',
   'position.short.outside': 'OH',
   'position.short.opposite': 'OPP',
   'position.short.middle': 'MB',
   'position.short.libero': 'L',
-  'position.short.defensive_specialist': 'DS',
 
   // Stats
   'stats.title': 'Statistics',
@@ -711,6 +710,14 @@ export const en = {
   'desktop.live.clear': 'Clear',
   'desktop.live.positionServes': 'Position {n} · serves',
   'desktop.live.empty': 'No one',
+  'desktop.live.addPlayer': 'Add a player…',
+  'desktop.live.newPlayer': 'New player in position {n}',
+  'desktop.live.newLibero': 'New Libero',
+  'desktop.live.newName': 'Name',
+  'desktop.live.playsAs': 'Plays as',
+  'desktop.live.choose': 'Choose…',
+  'desktop.live.newHint': 'They also join your team’s roster.',
+  'desktop.live.newHintEmpty': 'Your team has no players yet: add them here and they join its roster.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -750,6 +757,7 @@ export const es: Record<TranslationKey, string> = {
   'rotation.liberoNone': 'Sin líbero',
   'rotation.liberoFor': 'Entra por',
   'rotation.errorLiberoFor': 'Elige por quién entra el líbero.',
+  'rotation.errorUnfinished': 'Termina de agregar al jugador nuevo, o cancélalo.',
   'rotation.liberoTag': 'L · por #{number}',
   'rotation.liberoWaiting': 'Saca #{number}. El líbero entra en su lugar al perder el saque.',
   'rotation.clear': 'Vaciar posición',
@@ -1138,13 +1146,11 @@ export const es: Record<TranslationKey, string> = {
   'position.opposite': 'Opuesto',
   'position.middle': 'Central',
   'position.libero': 'Líbero',
-  'position.defensive_specialist': 'Especialista defensivo',
   'position.short.setter': 'AR',
   'position.short.outside': 'PR',
   'position.short.opposite': 'OP',
   'position.short.middle': 'CE',
   'position.short.libero': 'LI',
-  'position.short.defensive_specialist': 'ED',
 
   'stats.title': 'Estadísticas',
   'stats.empty': 'Aún no hay estadísticas',
@@ -1416,6 +1422,14 @@ export const es: Record<TranslationKey, string> = {
   'desktop.live.clear': 'Vaciar',
   'desktop.live.positionServes': 'Posición {n} · saca',
   'desktop.live.empty': 'Nadie',
+  'desktop.live.addPlayer': 'Agregar jugador…',
+  'desktop.live.newPlayer': 'Jugador nuevo en posición {n}',
+  'desktop.live.newLibero': 'Líbero nuevo',
+  'desktop.live.newName': 'Nombre',
+  'desktop.live.playsAs': 'Juega de',
+  'desktop.live.choose': 'Elegir…',
+  'desktop.live.newHint': 'También queda guardado en el plantel.',
+  'desktop.live.newHintEmpty': 'Tu equipo aún no tiene jugadores: agrégalos aquí y quedan en el plantel.',
 };
 
 export const translations = { en, es } as const;

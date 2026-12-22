@@ -31,7 +31,7 @@ function PhoneLiveSetup() {
   const [opponent, setOpponent] = useState('');
   const [venue, setVenue] = useState<Venue>('home');
   const [competition, setCompetition] = useState('');
-  const [bestOf, setBestOf] = useState<BestOf>(5);
+  const [bestOf, setBestOf] = useState<BestOf>(3);
   const [error, setError] = useState<string>();
 
   const begin = () => {
@@ -91,8 +91,8 @@ function PhoneLiveSetup() {
               value={String(bestOf)}
               onChange={(value) => setBestOf(Number(value) as BestOf)}
               options={[
-                { value: '5', label: t('live.bestOf5') },
                 { value: '3', label: t('live.bestOf3') },
+                { value: '5', label: t('live.bestOf5') },
               ]}
             />
           </Field>
