@@ -121,6 +121,15 @@ export function DesktopLiveSetup() {
       note={t('desktop.live.positionsOptional')}
       bodyStyle={styles.columns}>
         <View style={[styles.match, { borderColor: colors.border }]}>
+          <Labeled label={t('matches.competition')}>
+            <Input
+              label={t('matches.competition')}
+              placeholder={t('common.optional')}
+              value={competition}
+              onChange={setCompetition}
+              suggestions={names(matches.map((m) => m.competition))}
+            />
+          </Labeled>
           <Labeled label={t('matches.opponent')}>
             <Input
               label={t('matches.opponent')}
@@ -135,20 +144,9 @@ export function DesktopLiveSetup() {
               autoFocus
             />
           </Labeled>
-          <View style={styles.pair}>
-            <Labeled grow label={t('matches.date')}>
-              <DateInput label={t('matches.date')} value={date} onChange={setDate} />
-            </Labeled>
-            <Labeled grow label={t('matches.competition')}>
-              <Input
-                label={t('matches.competition')}
-                placeholder={t('common.optional')}
-                value={competition}
-                onChange={setCompetition}
-                suggestions={names(matches.map((m) => m.competition))}
-              />
-            </Labeled>
-          </View>
+          <Labeled label={t('matches.date')}>
+            <DateInput label={t('matches.date')} value={date} onChange={setDate} />
+          </Labeled>
           <Labeled label={t('matches.venue')}>
             <Segmented<Venue>
               stretch
@@ -215,7 +213,6 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', gap: 24 },
   match: { width: 336, flexShrink: 1, gap: 16, paddingRight: 24, borderRightWidth: 1 },
   lineup: { flex: 1, minWidth: 0, gap: 10 },
-  pair: { flexDirection: 'row', gap: 12 },
   servers: { flexDirection: 'row', gap: 12, padding: 24 },
   server: { flex: 1, minWidth: 0, height: 56 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

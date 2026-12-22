@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import { FileText, Image as ImageIcon, Share2, type LucideIcon } from 'lucide-react-native';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FileText, Image as ImageIcon, Share2 } from 'lucide-react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { MatchShareCard } from '@/components/match-share-card';
 import { Colors } from '@/constants/theme';
@@ -10,7 +10,7 @@ import { useTranslation } from '@/i18n';
 import type { MatchReport } from '@/lib/report';
 import type { Match, Player } from '@/types';
 
-import { T } from '../ui';
+import { ActionRow } from './parts';
 
 /** The report as it will look, beside the three ways to send it. */
 export function DesktopShareMatch({
@@ -26,31 +26,6 @@ export function DesktopShareMatch({
   const { t } = useTranslation();
   const { cardRef, busy, teamName, shareImage, sharePdf, shareFile } = useShareMatch(match, report, playerById);
 
-  const option = (label: string, hint: string, Icon: LucideIcon, working: boolean, onPress: () => void) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}. ${hint}`}
-      accessibilityState={{ busy: working, disabled: !!busy }}
-      disabled={!!busy}
-      onPress={onPress}
-      style={({ hovered }) => [
-        styles.option,
-        { borderColor: colors.borderStrong, backgroundColor: hovered ? colors.surfaceAlt : colors.surface },
-      ]}>
-      <View style={styles.icon}>
-        {working ? <ActivityIndicator size="small" color={colors.primary} /> : <Icon size={20} color={colors.primaryTint} />}
-      </View>
-      <View style={styles.flex}>
-        <T size={14} weight="semibold">
-          {label}
-        </T>
-        <T size={12} color="textSecondary">
-          {hint}
-        </T>
-      </View>
-    </Pressable>
-  );
-
   return (
     <View style={[styles.columns, { backgroundColor: colors.surface }]}>
       <Stack.Screen options={{ title: t('share.title') }} />
@@ -64,28 +39,38 @@ export function DesktopShareMatch({
         </View>
       </ScrollView>
       <View style={styles.options}>
-        {option(t('share.image'), t('desktop.form.imageHint'), ImageIcon, busy === 'image', shareImage)}
-        {option(t('share.pdf'), t('desktop.form.pdfHint'), FileText, busy === 'pdf', sharePdf)}
-        {option(t('share.file'), t('desktop.form.fileHint'), Share2, busy === 'file', shareFile)}
+        <ActionRow
+          label={t('share.image')}
+          hint={t('desktop.form.imageHint')}
+          icon={ImageIcon}
+          busy={busy === 'image'}
+          disabled={!!busy}
+          onPress={shareImage}
+        />
+        <ActionRow
+          label={t('share.pdf')}
+          hint={t('desktop.form.pdfHint')}
+          icon={FileText}
+          busy={busy === 'pdf'}
+          disabled={!!busy}
+          onPress={sharePdf}
+        />
+        <ActionRow
+          label={t('share.file')}
+          hint={t('desktop.form.fileHint')}
+          icon={Share2}
+          busy={busy === 'file'}
+          disabled={!!busy}
+          onPress={shareFile}
+        />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
   columns: { flexDirection: 'row', flexShrink: 1, minHeight: 0 },
   stage: { flexGrow: 0, flexShrink: 0, width: 424 },
   stageBody: { alignItems: 'center', paddingVertical: 24 },
   options: { flex: 1, minWidth: 0, padding: 24, gap: 10 },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderRadius: 6,
-  },
-  icon: { width: 24, alignItems: 'center' },
 });

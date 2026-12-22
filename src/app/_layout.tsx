@@ -150,7 +150,7 @@ function AppNavigator() {
               <Stack.Screen name="player/edit" options={form(t('team.new'))} />
               <Stack.Screen name="player/measure" options={form(t('physical.new'))} />
               <Stack.Screen name="category/edit" options={form(t('categories.new'))} />
-              <Stack.Screen name="settings" options={{ title: t('settings.title') }} />
+              <Stack.Screen name="settings" options={desktop ? form(t('settings.title')) : { title: t('settings.title') }} />
             </Stack>
           </View>
         </View>

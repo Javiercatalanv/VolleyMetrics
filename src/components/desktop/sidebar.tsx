@@ -173,7 +173,7 @@ export function Sidebar() {
           icon={Settings}
           size={17}
           label={t('common.settings')}
-          selected={page === '/settings'}
+          selected={pathname === '/settings'}
           onPress={() => router.navigate('/settings')}
         />
       </View>

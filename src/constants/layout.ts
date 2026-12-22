@@ -26,6 +26,7 @@ export const DIALOG_WIDTH: Record<string, number | undefined> = {
   'player/edit': 600,
   'player/measure': 560,
   'category/edit': 520,
+  settings: 560,
 };
 
 /** From this window width the Mac and web get the desktop layout; narrower, the phone's. */
